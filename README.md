@@ -1,10 +1,10 @@
 <div align="center">
   <img src="assets/rbu-icon.svg" alt="RBU icon" width="112">
   <h1>RBU — Rust Bulk Uninstaller</h1>
-  <p><a href="README.zh-CN.md">简体中文版说明</a></p>
+  <p><a href="README.zh-CN.md">简体中文版说明</a> · This repository is the Simplified Chinese edition of RBU; downloads below are the Chinese builds. Upstream: <a href="https://github.com/5wi5wi/RBU-Rust-Bulk-Uninstaller">5wi5wi/RBU-Rust-Bulk-Uninstaller</a>.</p>
   <p><strong>Bulk-uninstall Windows software, clean up leftovers, and keep your PC clean.</strong></p>
   <p>
-    <a href="https://github.com/5wi5wi/RBU-Rust-Bulk-Uninstaller/releases/latest"><img src="https://img.shields.io/badge/Download-Latest_Release-2ea44f?style=for-the-badge&amp;logo=github&amp;logoColor=white" alt="Download latest release"></a>
+    <a href="https://github.com/yuanzhi9527/RBU-Rust-Bulk-Uninstaller-zh-CN/releases/latest"><img src="https://img.shields.io/badge/Download-Latest_Release-2ea44f?style=for-the-badge&amp;logo=github&amp;logoColor=white" alt="Download latest release"></a>
     <a href="https://github.com/5wi5wi/RBU-Rust-Bulk-Uninstaller/blob/main/CHANGELOG.md"><img src="https://img.shields.io/badge/Docs-Changelog-0969da?style=for-the-badge&amp;logo=gitbook&amp;logoColor=white" alt="Changelog"></a>
     <a href="https://github.com/5wi5wi/RBU-Rust-Bulk-Uninstaller/issues/new?template=bug_report.yml"><img src="https://img.shields.io/badge/Report-a_Bug-d73a4a?style=for-the-badge&amp;logo=github&amp;logoColor=white" alt="Report a bug"></a>
     <a href="https://github.com/5wi5wi/RBU-Rust-Bulk-Uninstaller/issues/new?template=feature_request.yml"><img src="https://img.shields.io/badge/Request-a_Feature-a371f7?style=for-the-badge&amp;logo=github&amp;logoColor=white" alt="Request a feature"></a>
@@ -59,7 +59,7 @@ https://github.com/user-attachments/assets/6d4133b4-62cc-4216-a092-bf14dd74c99d
 
 ## Installation
 
-Download the latest release from [GitHub Releases](https://github.com/5wi5wi/RBU-Rust-Bulk-Uninstaller/releases/latest):
+Download the latest Chinese build from [GitHub Releases](https://github.com/yuanzhi9527/RBU-Rust-Bulk-Uninstaller-zh-CN/releases/latest) (x64 installer `rbu-zh-CN-<version>-x86_64-setup.exe` or portable `rbu-zh-CN-<version>-x86_64.zip`). Upstream x64/Arm64 builds:
 
 | Platform | Installer | Portable ZIP |
 | --- | --- | --- |
