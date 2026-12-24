@@ -11,6 +11,9 @@ permissions:
 
 env:
   CARGO_TERM_COLOR: always
+  # 中文版发布 tag。推送 main 时提交信息带 [release] 即按此 tag 创建 Release；
+  # 发新版时改这里。也可以直接推送同名 v* tag 触发。
+  RELEASE_TAG: v0.7.0-zh.1
 
 jobs:
   build:
@@ -40,17 +43,86 @@ jobs:
           Copy-Item LICENSE-MIT $stage/
           Copy-Item LICENSE-APACHE $stage/
           Compress-Archive -Path "$stage/*" -DestinationPath "dist/rbu-zh-CN-$version-x86_64.zip" -Force
+          "VERSION=$version" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "STAGE=$stage" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           Get-ChildItem dist
+
+      - name: Install Inno Setup
+        shell: pwsh
+        run: |
+          choco install innosetup --version=6.7.1 --allow-downgrade --no-progress -y
+          if ($LASTEXITCODE -ne 0) {
+              throw "Chocolatey failed to install Inno Setup 6.7.1."
+          }
+
+      - name: Fetch installer icon from upstream
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path assets | Out-Null
+          Invoke-WebRequest -Uri https://raw.githubusercontent.com/5wi5wi/RBU-Rust-Bulk-Uninstaller/main/assets/rbu.ico -OutFile assets/rbu.ico
+
+      - name: Build installer (Inno Setup)
+        shell: pwsh
+        run: |
+          ./scripts/build-installer.ps1 -Target x86_64-pc-windows-msvc -SourceDir $env:STAGE -OutputDir dist -Version $env:VERSION
+          Get-ChildItem dist
+
+      - name: Write checksums
+        shell: pwsh
+        run: |
+          $lines = Get-ChildItem dist -File |
+            Where-Object { $_.Extension -in '.zip', '.exe' } |
+            Sort-Object Name |
+            ForEach-Object {
+              $hash = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+              "$hash  $($_.Name)"
+            }
+          $utf8 = New-Object System.Text.UTF8Encoding($false)
+          [System.IO.File]::WriteAllText(
+            (Join-Path (Resolve-Path dist) 'SHA256SUMS.txt'),
+            (($lines -join "`n") + "`n"),
+            $utf8
+          )
+          Get-Content dist/SHA256SUMS.txt
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: rbu-zh-CN-x86_64
-          path: dist/*.zip
+          path: |
+            dist/*.zip
+            dist/*.exe
+            dist/SHA256SUMS.txt
           if-no-files-found: error
 
-      - name: Create GitHub release (tag only)
-        if: startsWith(github.ref, 'refs/tags/v')
+      - name: Create GitHub release
+        if: startsWith(github.ref, 'refs/tags/v') || contains(github.event.head_commit.message, '[release]')
         uses: softprops/action-gh-release@v2
         with:
-          files: dist/*.zip
-          generate_release_notes: true
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || env.RELEASE_TAG }}
+          name: RBU 简体中文版 ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || env.RELEASE_TAG }}
+          files: |
+            dist/*.zip
+            dist/*.exe
+            dist/SHA256SUMS.txt
+          body: |
+            ## RBU — Rust 批量卸载工具（简体中文版）
+
+            基于上游 [5wi5wi/RBU-Rust-Bulk-Uninstaller](https://github.com/5wi5wi/RBU-Rust-Bulk-Uninstaller) v0.7.0 汉化：GUI/CLI 文案简体中文化，自动加载系统 CJK 字体（优先黑体/微软雅黑），中文不显示方框。功能与上游一致。
+
+            ## 下载哪个？
+
+            | 文件 | 说明 |
+            | --- | --- |
+            | `rbu-zh-CN-0.7.0-x86_64-setup.exe` | **安装版（推荐）**：Inno Setup 安装程序，可选安装目录、开始菜单/桌面快捷方式、可把 CLI 加入 PATH，卸载走 Windows「设置 → 应用」里的正常卸载项 |
+            | `rbu-zh-CN-0.7.0-x86_64.zip` | **便携版**：解压即用，不写注册表，适合放 U 盘或临时使用 |
+            | `SHA256SUMS.txt` | 上述文件的 SHA-256 校验和 |
+
+            系统要求：Windows 10/11 x64。包内含图形界面 `rbu-gui.exe` 与命令行 `rbu.exe`，自包含原生程序，无需 .NET / WebView2。
+
+            ## 未签名提示
+
+            安装包与程序均未做代码签名，首次运行 Windows SmartScreen 可能弹出「Windows 已保护你的电脑」：点「更多信息」→「仍要运行」即可。不放心可先用 `SHA256SUMS.txt` 核对文件哈希。
+
+            ## 卸载
+
+            安装版：在 Windows「设置 → 应用 → 已安装的应用」里找到 RBU 卸载（会询问是否一并删除保存的用户数据）。便携版：直接删除解压目录即可。
