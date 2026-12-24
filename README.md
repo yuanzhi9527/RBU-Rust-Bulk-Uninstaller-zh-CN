@@ -1,167 +1,129 @@
 <div align="center">
-  <img src="assets/rbu-icon.svg" alt="RBU icon" width="112">
-  <h1>RBU — Rust Bulk Uninstaller</h1>
-  <p><a href="README.zh-CN.md">简体中文版说明</a> · This repository is the Simplified Chinese edition of RBU; downloads below are the Chinese builds. Upstream: <a href="https://github.com/5wi5wi/RBU-Rust-Bulk-Uninstaller">5wi5wi/RBU-Rust-Bulk-Uninstaller</a>.</p>
-  <p><strong>Bulk-uninstall Windows software, clean up leftovers, and keep your PC clean.</strong></p>
+  <img src="https://raw.githubusercontent.com/5wi5wi/RBU-Rust-Bulk-Uninstaller/main/assets/rbu-icon.svg" alt="RBU 图标" width="112">
+  <h1>RBU — Rust 批量卸载工具（简体中文版）</h1>
+  <p><strong>批量卸载 Windows 软件、清理残留、保持电脑干净。</strong></p>
   <p>
-    <a href="https://github.com/yuanzhi9527/RBU-Rust-Bulk-Uninstaller-zh-CN/releases/latest"><img src="https://img.shields.io/badge/Download-Latest_Release-2ea44f?style=for-the-badge&amp;logo=github&amp;logoColor=white" alt="Download latest release"></a>
-    <a href="https://github.com/5wi5wi/RBU-Rust-Bulk-Uninstaller/blob/main/CHANGELOG.md"><img src="https://img.shields.io/badge/Docs-Changelog-0969da?style=for-the-badge&amp;logo=gitbook&amp;logoColor=white" alt="Changelog"></a>
-    <a href="https://github.com/5wi5wi/RBU-Rust-Bulk-Uninstaller/issues/new?template=bug_report.yml"><img src="https://img.shields.io/badge/Report-a_Bug-d73a4a?style=for-the-badge&amp;logo=github&amp;logoColor=white" alt="Report a bug"></a>
-    <a href="https://github.com/5wi5wi/RBU-Rust-Bulk-Uninstaller/issues/new?template=feature_request.yml"><img src="https://img.shields.io/badge/Request-a_Feature-a371f7?style=for-the-badge&amp;logo=github&amp;logoColor=white" alt="Request a feature"></a>
+    <a href="https://github.com/yuanzhi9527/RBU-Rust-Bulk-Uninstaller-zh-CN/releases/latest"><img src="https://img.shields.io/badge/下载-最新发布版-2ea44f?style=for-the-badge&logo=github&logoColor=white" alt="下载最新发布版"></a>
+    <a href="https://github.com/5wi5wi/RBU-Rust-Bulk-Uninstaller#readme"><img src="https://img.shields.io/badge/English-README-0969da?style=for-the-badge" alt="English README"></a>
+    <a href="https://github.com/5wi5wi/RBU-Rust-Bulk-Uninstaller"><img src="https://img.shields.io/badge/上游-5wi5wi%2FRBU-6e5494?style=for-the-badge&logo=github&logoColor=white" alt="上游项目"></a>
   </p>
-  <p>A fast, native Rust rewrite of Bulk Crap Uninstaller for Windows 10 and 11 (x64 &amp; Arm64).</p>
-  <p>
-    <a href="https://github.com/5wi5wi/RBU-Rust-Bulk-Uninstaller/releases/latest"><img src="https://img.shields.io/github/v/release/5wi5wi/RBU-Rust-Bulk-Uninstaller?style=for-the-badge&amp;logo=github&amp;logoColor=white&amp;label=Latest%20Release" alt="Latest release"></a>
-    <a href="https://github.com/5wi5wi/RBU-Rust-Bulk-Uninstaller/releases"><img src="https://img.shields.io/github/downloads/5wi5wi/RBU-Rust-Bulk-Uninstaller/total?style=for-the-badge&amp;logo=github&amp;logoColor=white&amp;label=Downloads" alt="Total downloads"></a>
-    <a href="https://github.com/5wi5wi/RBU-Rust-Bulk-Uninstaller/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/5wi5wi/RBU-Rust-Bulk-Uninstaller/ci.yml?branch=main&amp;style=for-the-badge&amp;logo=githubactions&amp;logoColor=white&amp;label=CI" alt="CI build status"></a>
-    <a href="#installation"><img src="https://img.shields.io/badge/Platform-Windows%20x64%20%7C%20ARM64-0078D4?style=for-the-badge&amp;logo=windows11&amp;logoColor=white" alt="Platform: Windows x64 and ARM64"></a>
-    <a href="#license"><img src="https://img.shields.io/badge/License-MIT%20%2F%20Apache--2.0-3da639?style=for-the-badge&amp;logo=opensourceinitiative&amp;logoColor=white" alt="License: MIT or Apache-2.0"></a>
-    <a href="https://www.rust-lang.org/"><img src="https://img.shields.io/badge/Built_with-Rust-000000?style=for-the-badge&amp;logo=rust&amp;logoColor=white" alt="Built with Rust"></a>
-    <a href="https://rustyard.store/apps/rbu/"><img src="https://rustyard.store/badge.svg" alt="Listed on Rustyard" height="28"></a>
-  </p>
-  <!-- Pending listings: uncomment each line once the package is live.
-    <img src="https://img.shields.io/badge/Scoop-RBU-2f81f7?style=for-the-badge" alt="Scoop">
-    <img src="https://img.shields.io/badge/WinGet-RBU-0078D4?style=for-the-badge" alt="WinGet">
-  -->
+  <p>Bulk Crap Uninstaller（BCU）的 Rust 重写版，面向 Windows 10/11（x64）。本仓库是其简体中文汉化版。</p>
 </div>
 
 ---
 
-RBU is an independent, clean-room Rust rewrite of [Bulk Crap Uninstaller (BCU)](https://github.com/Klocman/Bulk-Crap-Uninstaller). It ships as self-contained native binaries (no .NET runtime, no WebView2, no background service, no telemetry) with both a Fluent-styled `egui` desktop app and a scriptable CLI sharing one engine.
+## 这是什么
+
+RBU 是 [Bulk Crap Uninstaller](https://github.com/Klocman/Bulk-Crap-Uninstaller) 的独立 Rust 重写版。它是自包含的原生程序（无 .NET 运行时、无 WebView2、无后台服务、无遥测），包含 Fluent 风格的 egui 桌面应用（`rbu-gui.exe`）和可脚本化的命令行工具（`rbu.exe`），共用同一引擎。
 
 > [!NOTE]
-> RBU is inspired by BCU but is not affiliated with or endorsed by Klocman or the BCU project.
+> RBU 受 BCU 启发，但与 Klocman 及 BCU 项目无隶属或背书关系。
 
-## Screenshots
+### 与上游的关系
 
-| Dark | Light |
+本仓库基于上游 [5wi5wi/RBU-Rust-Bulk-Uninstaller](https://github.com/5wi5wi/RBU-Rust-Bulk-Uninstaller) v0.7.0 源码汉化，功能与上游保持一致，改动仅限于：
+
+- **GUI 界面文案全部简体中文化**（按钮、菜单、对话框、危险操作提示等）。
+- **CLI 帮助与输出中文化**（命令名和参数名保持英文，与上游兼容，脚本不受影响）。
+- **中文字体支持**：启动时自动加载系统 CJK 字体（Windows 依次尝试黑体 `simhei.ttf`、微软雅黑 `msyh.ttc`、宋体；Linux 尝试 Noto Sans CJK），中文不会显示为方框。
+- **中文安装包与发布**：Inno Setup 安装程序、中文发布说明。
+
+上游更新后，本仓库会跟进汉化；上游的功能问题请先到上游仓库反馈，汉化问题在本仓库提 Issue。
+
+## 功能亮点
+
+- **14 个来源并行发现**：注册表（HKLM/HKCU 32/64 位）、MSI、Microsoft Store/MSIX、Winget、Scoop、Chocolatey、Steam、Epic、GOG、EA App、Ubisoft Connect、孤立/便携应用文件夹，以及可选的 Windows 可选功能与可移除的 Windows 更新。
+- **批量与强制卸载**：交互式卸载程序优先于静默式，支持可选的非 MSI 并行执行（MSI 串行），卸载程序损坏时可强制卸载；取消、重试、终止卡死进程都有明确入口。
+- **安全的残留与注册表清理**：按可信度评分（`VeryGood` 到 `Bad`）清理残留文件夹、AppData/ProgramData、快捷方式、注册表键、计划任务、失效卸载项；删除注册表键前自动导出 `.reg` 备份，文件默认进回收站。
+- **启动项管理、磁盘占用树图、检查器侧边栏**、深色/浅色/跟随系统主题。
+- **标签与预设**：本地标签（安全、臃肿、谨慎）、可复用的 `.rbul` 预设、只读导入 BCU 的 `.bcul` 列表。
+- **默认非提权运行**：只在卸载全用户应用、改 HKLM 或创建还原点时才请求管理员权限。
+
+## 下载
+
+到 [Releases](https://github.com/yuanzhi9527/RBU-Rust-Bulk-Uninstaller-zh-CN/releases/latest) 下载最新版，两种包任选其一：
+
+| 文件 | 说明 |
 | --- | --- |
-| ![RBU v0.7.0 Dark Theme](assets/screenshot-dark.png) | ![RBU v0.7.0 Light Theme](assets/screenshot-light.png) |
+| `rbu-zh-CN-<版本>-x86_64-setup.exe` | **安装版（推荐）**：Inno Setup 安装程序 |
+| `rbu-zh-CN-<版本>-x86_64.zip` | **便携版**：解压即用 |
+| `SHA256SUMS.txt` | 上述文件的 SHA-256 校验和 |
 
-### RBU vs BCU comparison
+### 安装版 vs 便携版
 
-https://github.com/user-attachments/assets/6d4133b4-62cc-4216-a092-bf14dd74c99d
+- **安装版**：可选安装目录（默认当前用户目录，无需管理员权限，也可选为所有用户安装）；可选开始菜单快捷方式、桌面快捷方式；可选把 `rbu` 命令行加入 PATH。卸载走 Windows「设置 → 应用 → 已安装的应用」里的正常卸载项（程序自带卸载程序），卸载时会询问是否一并删除保存的用户数据。适合长期使用。
+- **便携版**：解压后直接运行 `rbu-gui.exe` 或 `rbu.exe`，不写注册表、不建快捷方式。适合放 U 盘、临时使用，或不想在系统里留安装记录的场景。删除时直接删掉解压目录即可。
 
-## Highlights
+### 未签名提示（SmartScreen）
 
-- **14-Source Parallel Discovery:** Scans Registry (HKLM/HKCU 32- and 64-bit), MSI, Microsoft Store/MSIX, Winget, Scoop, Chocolatey, Steam, Epic, GOG, EA App, Ubisoft Connect, orphaned/portable app folders, plus opt-in Windows Optional Features and removable Windows Updates.
-- **Modern 4-Zone Fluent UI:** Redesigned Startup Manager with a 2-column collapsible sidebar, status rails, synced source/scope pills, warning banner, and bidirectional **Boot** ↔ Startup Manager jumps. Applications adds `DRIVES` filtering, shared resizable table columns, pinned active-filter chips, grouped virtualized table (`Source`, `Publisher`, `Certificate`, `Install date`, `Size`), resizable **Disk Footprint** treemap with hover sync, slide-over **Inspector**, Dark/Light/System themes, and opt-in Classic BCU row tinting.
-- **Smart Bulk & Force Uninstall:** Runs interactive installers before quiet ones, supports opt-in parallel non-MSI execution (with serialized MSI), Chromium-aware exit verification, manual **Retry** / **Terminate Hung**, pre/post hooks, and **Force Uninstall** for broken uninstallers. Consistent **Abort** / **Terminate Hung** cancellation reaches Force hooks, removal stages, and AppX removal; Installer Quirks surface in CLI `--dry-run` and the Inspector.
-- **Safe Leftover & Registry Cleanup:** Confidence-scored cleanup (`VeryGood` to `Bad`) for leftover folders, AppData/ProgramData, shortcuts, registry keys, scheduled tasks, dead uninstall entries, and unclaimed Program Files folders, with dedicated `WindowsComponent` guards and an opt-in elevated delete-on-reboot fallback for locked leftovers.
-- **Fast Triage & Power Tools:** Background signature verification and folder sizing, persistent cross-search selection + **Selected Apps** popover, field/regex search, local tags (`Safe`, `Bloatware`, `Caution`), **Target Window** crosshair + `.lnk`/folder drag-and-drop matching, reusable `.rbul` presets and read-only `.bcul` list import (GUI & CLI), Startup Manager with inline toggles, default-browser web search, uninstall history, and SHA-256 verified in-app updates.
-
-## Safety First
-
-- **Starts unelevated** by design—elevate only when removing all-users apps, HKLM keys, or creating restore points.
-- **Backups & Recycle Bin:** Registry keys are always exported to `.reg` backups before deletion, and files go to the Recycle Bin by default.
-- **Hard guardrails:** System-path denylist, shared-leftover protection, generic-name guards, and strict Force Uninstall blocks for Protected, system, Store/AppX, game-launcher, MSI, and system-root entries.
-- **Memory safety:** `rbu-core`, `rbu-cli`, and `rbu-gui` enforce `#![forbid(unsafe_code)]`; all Win32/WinRT FFI is isolated in `rbu-win32`.
-
-## Installation
-
-Download the latest Chinese build from [GitHub Releases](https://github.com/yuanzhi9527/RBU-Rust-Bulk-Uninstaller-zh-CN/releases/latest) (x64 installer `rbu-zh-CN-<version>-x86_64-setup.exe` or portable `rbu-zh-CN-<version>-x86_64.zip`). Upstream x64/Arm64 builds:
-
-| Platform | Installer | Portable ZIP |
-| --- | --- | --- |
-| Windows x64 | `rbu-<version>-x86_64-setup.exe` | `rbu-<version>-x86_64-pc-windows-msvc.zip` |
-| Windows Arm64 | `rbu-<version>-aarch64-setup.exe` | `rbu-<version>-aarch64-pc-windows-msvc.zip` |
-
-- **Installer:** Supports per-user (no admin) or all-users installs, optional shortcuts, and adding `rbu` to `PATH`.
-- **Portable:** Extract and run `rbu-gui.exe` or `rbu.exe`.
-- **Updates:** Built-in updater verifies every download against `SHA256SUMS.txt` over HTTPS.
-
-> [!WARNING]
-> Release binaries are not code-signed yet, so Windows SmartScreen may warn on first run. Verify the download hash against `SHA256SUMS.txt` before proceeding.
-
-### Verify release provenance
-
-Release builds are attested with GitHub Artifact Attestations. Verify a downloaded `.zip` or `-setup.exe` asset against this repository:
-
-```bash
-gh attestation verify <file> -R 5wi5wi/RBU-Rust-Bulk-Uninstaller
-```
-
-### Uninstall & cleanup
-
-- **Inno Setup install:** Uninstall RBU from Windows Settings, or run the uninstaller with `/VERYSILENT /PURGEDATA` for a silent uninstall that also removes saved settings, history, logs, and `.reg` backups.
-- **Portable / Scoop:** `rbu self-clean --dry-run` previews removals. Run `rbu self-clean` to clear RBU caches and temp files, or `rbu self-clean --all --yes` to remove all saved RBU user data too.
-
-## Quick Start
-
-### GUI
-
-Run `rbu-gui.exe`. Use the sidebar to search, filter, group, or tag apps, select everything you want to remove across searches, and click **Uninstall** (or **Uninstall Quietly** / **Force Uninstall**).
-
-| Shortcut | Action |
-| --- | --- |
-| `Ctrl+F` | Focus search |
-| `F5` | Rescan apps |
-| `Ctrl+A` | Select all visible apps |
-| `Up` / `Down` / `Space` | Navigate rows / toggle checkbox (or capture armed **Target Window**) |
-| `Delete` | Open uninstall wizard for selection |
-| `Esc` | Cancel **Target Window** or close active modal |
-
-### CLI
-
-Run `rbu --help` or `rbu <command> --help` for full options.
+安装包与程序均未做代码签名，首次运行 Windows SmartScreen 可能弹出「Windows 已保护你的电脑」：点「更多信息」→「仍要运行」即可。这是未签名开源软件的常见提示。不放心的话，先用 `SHA256SUMS.txt` 核对下载文件的 SHA-256 哈希再运行：
 
 ```powershell
-# List and filter installed apps
+Get-FileHash .\rbu-zh-CN-0.7.0-x86_64-setup.exe -Algorithm SHA256
+```
+
+## 使用
+
+### 图形界面
+
+运行 `rbu-gui.exe`。用侧边栏搜索、筛选、分组或给应用打标签，跨多次搜索勾选要卸载的软件，点「卸载」（或「静默卸载」/「强制卸载」）。
+
+| 快捷键 | 动作 |
+| --- | --- |
+| `Ctrl+F` | 聚焦搜索 |
+| `F5` | 重新扫描应用 |
+| `Ctrl+A` | 选中当前可见行 |
+| `Delete` | 打开所选应用的卸载向导 |
+| `Esc` | 取消目标窗口 / 关闭当前弹窗 |
+
+### 命令行
+
+运行 `rbu --help` 或 `rbu <命令> --help` 查看全部选项（命令与参数为英文，帮助文本为中文）。
+
+```powershell
+# 列出并筛选已安装应用
 rbu list --source winget --filter git
 
-# Filter by drive; optionally include lazy-loaded Windows components and updates
-rbu list --drive D:\ --json
-rbu list --include-features --include-updates
-
-# Preview an uninstall without making changes
+# 预览卸载，不做任何改动
 rbu uninstall "winget:Git.Git" --dry-run
 
-# Quiet uninstall with restore point and leftover cleanup
+# 静默卸载 + 创建还原点 + 清理残留
 rbu uninstall "winget:Git.Git" --quiet --restore-point --remove-junk good
 
-# Register locked leftovers for deletion at next reboot (elevated, requires --remove-junk)
-rbu uninstall "winget:Git.Git" --quiet --remove-junk good --delete-on-reboot
-
-# Run a reusable .rbul preset (preview first)
-rbu uninstall --preset .\cleanup.rbul --dry-run --json
-
-# Import a read-only .bcul list; --dry-run shows detected Installer Quirks
-rbu uninstall --preset .\other-pc.bcul --dry-run
-
-# Maintenance utilities
+# 维护工具
 rbu scan-junk "winget:Git.Git"
 rbu dead-registry --dry-run
-rbu program-files --remove --dry-run
 rbu startup list
 rbu self-clean --dry-run
-rbu export apps.json
-rbu restore-point create --description "before cleanup"
 rbu update --check
 ```
 
-**Exit codes:** `0` success · `1` failure/aborted · `2` usage error · `3` partial success · `4` reboot required.
+### 卸载 RBU 本身
 
-## Building from Source
+- **安装版**：Windows「设置 → 应用 → 已安装的应用」里找到 RBU 卸载；想静默卸载并清除全部用户数据，可运行卸载程序时加 `/VERYSILENT /PURGEDATA`。
+- **便携版**：删除解压目录；`rbu self-clean --dry-run` 可预览要清理的缓存，`rbu self-clean --all --yes` 清除全部保存的用户数据。
 
-Requires Windows 10/11, Rust 1.92+ (MSVC), Visual Studio 2022 C++ Build Tools + Windows SDK, and Inno Setup 6.3+ (optional, for installers).
+## 从源码构建
 
-```powershell
-git clone https://github.com/5wi5wi/RBU-Rust-Bulk-Uninstaller.git
-cd RBU-Rust-Bulk-Uninstaller
-
-cargo build --release
-cargo test --workspace
-```
-
-Binaries are written to `target\release\rbu-gui.exe` and `target\release\rbu.exe`. To build release packages into `dist\`:
+需要 Rust 工具链（版本见 `Cargo.toml` 的 `rust-version`）。在 Windows 上：
 
 ```powershell
-.\scripts\package.ps1 -Target x86_64-pc-windows-msvc
-.\scripts\build-installer.ps1 -Target x86_64-pc-windows-msvc
+cargo build --release -p rbu-gui   # 图形界面
+cargo build --release -p rbu-cli   # 命令行
 ```
 
----
+产物在 `target\release\` 下。打包便携版 zip 与安装包（需先安装 [Inno Setup 6](https://jrsoftware.org/isdl.php)）：
 
-## License
+```powershell
+./scripts/package.ps1          # 便携版 zip
+./scripts/build-installer.ps1  # Inno Setup 安装包
+```
 
-Dual-licensed under [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE), at your option.
+GitHub Actions 的 `build-windows.yml` 会在推送 main / v* tag 时自动构建便携版 zip 与安装版 exe；提交信息带 `[release]` 时按 workflow 里的 `RELEASE_TAG` 创建中文 Release。
+
+## 致谢与许可证
+
+- 上游项目与原作者：[5wi5wi/RBU-Rust-Bulk-Uninstaller](https://github.com/5wi5wi/RBU-Rust-Bulk-Uninstaller)，本汉化版在其基础上完成，感谢上游的全部工作。
+- 灵感来源：[Bulk Crap Uninstaller](https://github.com/Klocman/Bulk-Crap-Uninstaller)（Klocman）。
+- 许可证：与上游相同，MIT 或 Apache-2.0 双协议，任选其一（见 [LICENSE-MIT](LICENSE-MIT)、[LICENSE-APACHE](LICENSE-APACHE)）。
+- 英文原版说明见上游仓库的 [README](https://github.com/5wi5wi/RBU-Rust-Bulk-Uninstaller#readme)；本仓库的中文说明同步保存在 [README.zh-CN.md](README.zh-CN.md)。
