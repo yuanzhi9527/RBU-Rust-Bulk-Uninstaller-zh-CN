@@ -1,0 +1,15 @@
+pub mod dead_registry;
+pub mod export;
+pub mod filters;
+pub mod grouping;
+pub mod history;
+pub mod restart;
+pub mod search_query;
+pub mod settings;
+pub mod sort;
+pub mod startup;
+pub mod table_nav;
+pub mod table_prefs;
+pub mod tools;
+pub mod view_model;
+pub mod wizard;
