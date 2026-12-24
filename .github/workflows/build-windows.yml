@@ -33,6 +33,8 @@ jobs:
           New-Item -ItemType Directory -Force -Path assets | Out-Null
           Invoke-WebRequest -Uri https://raw.githubusercontent.com/5wi5wi/RBU-Rust-Bulk-Uninstaller/main/assets/rbu.ico -OutFile assets/rbu.ico
           Invoke-WebRequest -Uri https://raw.githubusercontent.com/5wi5wi/RBU-Rust-Bulk-Uninstaller/main/assets/rbu.exe.manifest -OutFile assets/rbu.exe.manifest
+          Invoke-WebRequest -Uri https://raw.githubusercontent.com/5wi5wi/RBU-Rust-Bulk-Uninstaller/main/assets/rbu-64.png -OutFile assets/rbu-64.png
+          Invoke-WebRequest -Uri https://raw.githubusercontent.com/5wi5wi/RBU-Rust-Bulk-Uninstaller/main/assets/rbu-256.png -OutFile assets/rbu-256.png
           Get-ChildItem assets
           
       - name: Build release binaries
