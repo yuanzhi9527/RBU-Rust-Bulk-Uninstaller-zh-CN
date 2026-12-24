@@ -895,14 +895,14 @@ pub fn install_fonts(ctx: &Context) {
     // 简体中文版：加载系统 CJK 字体，否则中文显示为方框。
     // Windows 依次尝试微软雅黑、黑体、宋体；Linux 尝试 Noto Sans CJK。
     let cjk = load_first(&[
+        "simhei.ttf",
         "msyh.ttc",
         "msyh.ttf",
-        "simhei.ttf",
         "simsun.ttc",
         "NotoSansCJK-Regular.ttc",
         "NotoSansSC-Regular.otf",
     ]);
-    let cjk_bold = load_first(&["msyhbd.ttc", "simhei.ttf", "NotoSansCJK-Bold.ttc"]);
+    let cjk_bold = load_first(&["simhei.ttf", "msyhbd.ttc", "NotoSansCJK-Bold.ttc"]);
 
     if let Some(data) = regular {
         fonts.font_data.insert(
@@ -995,7 +995,7 @@ fn load_first(names: &[&str]) -> Option<Vec<u8>> {
 fn font_directories() -> Vec<PathBuf> {
     let mut directories = Vec::new();
     if let Some(windir) = std::env::var_os("WINDIR") {
-        directories.push(PathBuf::from(windir).join("字体"));
+        directories.push(PathBuf::from(windir).join("Fonts"));
     } else {
         directories.push(PathBuf::from(r"C:\Windows\Fonts"));
     }
@@ -1008,7 +1008,7 @@ fn font_directories() -> Vec<PathBuf> {
             PathBuf::from(local)
                 .join("Microsoft")
                 .join("Windows")
-                .join("字体"),
+                .join("Fonts"),
         );
     }
     directories
