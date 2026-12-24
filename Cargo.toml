@@ -1,0 +1,57 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/rbu-core",
+    "crates/rbu-win32",
+    "crates/rbu-cli",
+    "crates/rbu-gui",
+]
+
+[workspace.package]
+version = "0.7.0"
+edition = "2021"
+rust-version = "1.92"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/5wi5wi/RBU-Rust-Bulk-Uninstaller"
+
+[workspace.dependencies]
+rbu-core = { path = "crates/rbu-core" }
+rbu-win32 = { path = "crates/rbu-win32" }
+clap = { version = "4.5", features = ["derive"] }
+eframe = { version = "=0.35.0", default-features = false, features = ["default_fonts", "glow", "accesskit"] }
+egui = "=0.35.0"
+egui_extras = { version = "=0.35.0", default-features = false }
+rayon = "1.12.0"
+regex = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.11"
+zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+tempfile = "3"
+thiserror = "2"
+time = { version = "0.3", features = ["serde"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "std"] }
+windows = "0.62.2"
+winresource = { version = "0.1", default-features = false }
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+strip = true
+panic = "abort"
+
+[profile.release.package.rbu-gui]
+opt-level = "s"
+
+[profile.release.package.rbu-cli]
+opt-level = "s"
+
+[profile.profiling]
+inherits = "release"
+debug = true
+strip = "none"
+
+[profile.dev.package."*"]
+debug = false
