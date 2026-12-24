@@ -121,6 +121,11 @@ cargo build --release -p rbu-cli   # 命令行
 
 GitHub Actions 的 `build-windows.yml` 会在推送 main / v* tag 时自动构建便携版 zip 与安装版 exe；提交信息带 `[release]` 时按 workflow 里的 `RELEASE_TAG` 创建中文 Release。
 
+## 贡献者
+
+- [yuanzhi9527](https://github.com/yuanzhi9527) — 仓库维护者
+- Muse（Meta AI）— 简体中文化、安装包与发布流程
+
 ## 致谢与许可证
 
 - 上游项目与原作者：[5wi5wi/RBU-Rust-Bulk-Uninstaller](https://github.com/5wi5wi/RBU-Rust-Bulk-Uninstaller)，本汉化版在其基础上完成，感谢上游的全部工作。
