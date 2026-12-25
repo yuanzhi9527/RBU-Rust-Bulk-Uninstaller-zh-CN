@@ -755,6 +755,22 @@ fn synthesize_nsis(parsed: &ParsedCommand) -> Option<String> {
         spec.arguments
             .push(CommandArgument::Quoted("/S".to_string()));
     }
+    // Without `_?=`, an NSIS uninstaller copies itself to %TEMP%, re-executes
+    // the copy and the launched process exits 0 immediately: the queue then
+    // reports success and scans leftovers while the real uninstaller may not
+    // have run at all (observed on Watt Toolkit). `_?=<install dir>` makes it
+    // run in place, so waiting on the process waits for the actual uninstall
+    // and the exit code is meaningful. BCU does the same.
+    let trailing = trailing.or_else(|| {
+        // String-based parent: registry paths use backslashes even when this
+        // code is unit-tested on a non-Windows host.
+        let program = parsed.program.to_string_lossy();
+        program
+            .rsplit_once('\\')
+            .map(|(parent, _)| parent.trim_end_matches('\\'))
+            .filter(|parent| parent.contains('\\'))
+            .map(|parent| format!("_?={parent}"))
+    });
     if let Some(raw) = trailing {
         spec.arguments.push(CommandArgument::Raw(raw));
     }
@@ -1076,6 +1092,17 @@ mod tests {
             .synthesize_quiet(&parsed(r"C:\Demo\uninstall.exe", &["/S"]))
             .unwrap();
         assert_eq!(upper.matches("/S").count(), 1);
+        // No `_?=` in the recorded command: synthesize one from the
+        // uninstaller's directory so NSIS runs in place instead of
+        // detaching a temp copy and exiting 0 before uninstalling.
+        assert_eq!(upper, r"C:\Demo\uninstall.exe /S _?=C:\Demo");
+        let spaced = rule
+            .synthesize_quiet(&parsed(r"C:\Program Files\Watt Toolkit\unins000.exe", &[]))
+            .unwrap();
+        assert_eq!(
+            spaced,
+            r#""C:\Program Files\Watt Toolkit\unins000.exe" /S _?=C:\Program Files\Watt Toolkit"#
+        );
     }
 
     #[test]
