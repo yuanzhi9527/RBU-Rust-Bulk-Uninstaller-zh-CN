@@ -40,8 +40,8 @@ jobs:
       - name: Build release binaries
         shell: pwsh        
         run: |
-            # 把发布 tag 的 zh 构建号注入程序，应用内更新据此比较版本
-            if ($env:RELEASE_TAG -match '-zh\.(\d+)$') { $env:RBU_ZH_BUILD = $Matches[1] }
+          # 把发布 tag 的 zh 构建号注入程序，应用内更新据此比较版本
+          if ($env:RELEASE_TAG -match '-zh\.(\d+)$') { $env:RBU_ZH_BUILD = $Matches[1] }
           cargo build --locked --release --target x86_64-pc-windows-msvc -p rbu-gui -p rbu-cli
 
       - name: Package portable zip
