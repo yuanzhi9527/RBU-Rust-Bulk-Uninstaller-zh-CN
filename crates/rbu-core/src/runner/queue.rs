@@ -271,10 +271,14 @@ impl UninstallQueue {
             match shared.deps.restore_points.create(&description) {
                 Ok(()) => shared.emit(QueueEvent::RestorePointCreated),
                 Err(error) => {
+                    // A restore point is a safety extra, not user consent to
+                    // cancel the batch. Creating one commonly fails without
+                    // elevation; report it and continue with the uninstall
+                    // the user explicitly started instead of mapping the
+                    // failure to Cancelled.
                     shared.emit(QueueEvent::RestorePointFailed {
                         message: error.to_string(),
                     });
-                    return shared.finish(&apps, true);
                 }
             }
         }

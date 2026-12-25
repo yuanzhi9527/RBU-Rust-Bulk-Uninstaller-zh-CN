@@ -603,7 +603,9 @@ impl WizardState {
             QueueEvent::RestorePointCreating => self.log.push("正在创建还原点".into()),
             QueueEvent::RestorePointCreated => self.log.push("还原点已创建".into()),
             QueueEvent::RestorePointFailed { message } => {
-                self.log.push(format!("还原点创建失败：{message}"));
+                self.log.push(format!(
+                    "还原点创建失败：{message}。将继续卸载。"
+                ));
             }
             QueueEvent::AppStarted {
                 app_id,

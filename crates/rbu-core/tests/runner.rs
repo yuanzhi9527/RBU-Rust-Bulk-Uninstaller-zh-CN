@@ -1274,9 +1274,9 @@ fn interactive_cancel_is_not_retried() {
 }
 
 #[test]
-fn restore_failure_aborts_before_launch() {
+fn restore_failure_is_reported_and_uninstall_continues() {
     let dir = tempfile::tempdir().unwrap();
-    let launcher = FakeLauncher::new([]);
+    let launcher = FakeLauncher::new([Behavior::Exit(0)]);
     let restore = FakeRestore::failing();
     let options = UninstallOptions {
         create_restore_point: true,
@@ -1298,13 +1298,11 @@ fn restore_failure_aborts_before_launch() {
             FakeAppx::new(),
         ),
     );
-    assert!(summary.aborted);
-    assert!(launcher.commands().is_empty());
-    // An aborted batch must still identify the applications it cancelled.
+    assert!(!summary.aborted);
+    assert_eq!(launcher.commands().len(), 1);
     assert_eq!(summary.results.len(), 1);
     assert_eq!(summary.results[0].app_id, "demo");
-    assert_eq!(summary.results[0].display_name, "demo");
-    assert_eq!(summary.results[0].status, QueueItemStatus::Cancelled);
+    assert_ne!(summary.results[0].status, QueueItemStatus::Cancelled);
 }
 
 #[test]
