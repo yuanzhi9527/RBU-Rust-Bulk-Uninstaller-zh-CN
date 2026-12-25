@@ -116,6 +116,10 @@ pub enum GuiCommand {
     },
     /// Open `services.msc` in the Microsoft Management Console.
     OpenServices,
+    /// Reveal a leftover file/folder in Explorer (right-click on a row).
+    OpenLeftoverInExplorer {
+        path: PathBuf,
+    },
     /// Disable one scheduled-task leftover through the startup store.
     DisableScheduledTask {
         candidate_id: String,
@@ -1010,6 +1014,11 @@ fn run_worker(ctx: Context, commands: Receiver<GuiCommand>, events: Sender<GuiEv
                     );
                 }
             }
+            GuiCommand::OpenLeftoverInExplorer { path } => {
+                if let Err(message) = reveal_in_explorer(&path) {
+                    emit(&ctx, &events, GuiEvent::OperationFailed(message));
+                }
+            }
             GuiCommand::OpenServices => {
                 if let Err(message) = open_services() {
                     emit(&ctx, &events, GuiEvent::OperationFailed(message));
@@ -1728,6 +1737,25 @@ fn validate_open_target(target: &Path) -> Result<(), String> {
     } else {
         Err(format!("{} is no longer available", target.display()))
     }
+}
+
+/// Reveal `target` in Explorer: folders open directly, files are selected
+/// in their parent folder (`explorer /select,<path>`).
+fn reveal_in_explorer(target: &Path) -> Result<(), String> {
+    if !target.exists() {
+        return Err(format!("路径已不存在：{}", target.display()));
+    }
+    let explorer = explorer_program()?;
+    let mut command = std::process::Command::new(explorer);
+    if target.is_dir() {
+        command.arg(target);
+    } else {
+        command.arg(format!("/select,{}", target.display()));
+    }
+    command
+        .spawn()
+        .map(|_| ())
+        .map_err(|error| format!("无法打开 {}：{error}", target.display()))
 }
 
 /// Open `target` in Explorer, returning the user-facing failure message so every

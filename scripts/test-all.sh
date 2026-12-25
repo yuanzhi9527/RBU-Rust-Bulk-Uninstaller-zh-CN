@@ -9,7 +9,7 @@ fail=0
 run() { echo "== $*"; "$@" || fail=1; }
 
 # 残留搜索 / 从目录卸载 / 强制卸载 / 安全评分
-run cargo test -p rbu-core --lib -- junk::registry junk::paths::tests::compact_and_locallow \
+run cargo test -p rbu-core --lib -- junk::registry junk::model junk::paths::tests::compact_and_locallow \
   junk::paths::tests::wer_and_prefetch directory force:: safety::registry
 # 残留扫描+清理集成（假注册表/临时目录）
 run cargo test -p rbu-core --test junk

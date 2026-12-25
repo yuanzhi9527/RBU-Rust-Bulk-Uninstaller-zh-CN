@@ -13,6 +13,10 @@ enum ManualRequest {
     DisableTask,
     OpenRegedit,
     OpenServices,
+    /// Right-click: reveal the leftover file/folder in Explorer.
+    OpenExplorer,
+    /// Right-click: open Regedit at the leftover registry key.
+    OpenRegeditLeftover,
 }
 
 pub(super) fn show(
@@ -216,8 +220,11 @@ pub(super) fn show(
                         .first()
                         .cloned()
                         .unwrap_or_else(|| candidate.id.clone());
-                    // The path is what gets truncated, so it leads the tooltip.
-                    let tooltip = format!("{}\n{reason}", candidate.display);
+                    // Full path leads the tooltip and is also painted on its
+                    // own second line below: the leaf name alone cannot tell
+                    // same-named leftovers apart (BCU shows the full path).
+                    let location = candidate.full_location();
+                    let tooltip = format!("{location}\n{reason}");
                     ui.horizontal(|ui| {
                         let response = ui
                             .add_enabled_ui(selectable, |ui| {
@@ -248,15 +255,22 @@ pub(super) fn show(
                                 .size(11.0)
                                 .color(tokens.text_muted),
                         );
-                        ui.add(
+                        let name_response = ui.add(
                             egui::Label::new(
                                 RichText::new(&candidate.display)
                                     .size(12.0)
                                     .color(tokens.text),
                             )
-                            .truncate(),
-                        )
-                        .on_hover_text(tooltip);
+                            .truncate()
+                            .sense(egui::Sense::click()),
+                        );
+                        name_response.clone().on_hover_text(tooltip);
+                        leftover_context_menu(
+                            &name_response,
+                            candidate,
+                            &location,
+                            &mut pending,
+                        );
                         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                             ui.label(
                                 RichText::new(format_size(candidate.size_bytes))
@@ -281,6 +295,27 @@ pub(super) fn show(
                             }
                         });
                     });
+                    if location != candidate.display {
+                        ui.horizontal(|ui| {
+                            ui.add_space(24.0);
+                            let path_response = ui.add(
+                                egui::Label::new(
+                                    RichText::new(&location)
+                                        .size(11.0)
+                                        .color(tokens.text_muted),
+                                )
+                                .wrap()
+                                .sense(egui::Sense::click()),
+                            );
+                            path_response.clone().on_hover_text(&location);
+                            leftover_context_menu(
+                                &path_response,
+                                candidate,
+                                &location,
+                                &mut pending,
+                            );
+                        });
+                    }
                     if candidate.hard_blocked {
                         ui.horizontal(|ui| {
                             ui.add_space(24.0);
@@ -501,6 +536,46 @@ fn status_text(ui: &mut Ui, action: &crate::state::wizard::ManualAction, tokens:
         .on_hover_text(text);
 }
 
+/// Right-click menu for a leftover row: open its location or copy the path.
+///
+/// File/folder leftovers open in Explorer (revealing the item), registry
+/// leftovers open Regedit at the key. A path that no longer exists disables
+/// the open entry instead of failing after the click.
+fn leftover_context_menu(
+    response: &egui::Response,
+    candidate: &rbu_core::JunkCandidate,
+    location: &str,
+    pending: &mut Vec<(String, ManualRequest)>,
+) {
+    let candidate_id = candidate.id.clone();
+    let has_path = candidate.path.is_some();
+    let path_exists = candidate
+        .path
+        .as_ref()
+        .is_some_and(|path| path.exists());
+    let has_key = candidate.registry_key.is_some();
+    let location = location.to_owned();
+    response.context_menu(|ui| {
+        if has_path {
+            let open = ui.add_enabled(path_exists, egui::Button::new("在文件资源管理器中打开"));
+            if !path_exists {
+                open.on_disabled_hover_text("路径已不存在");
+            } else if open.clicked() {
+                pending.push((candidate_id.clone(), ManualRequest::OpenExplorer));
+                ui.close();
+            }
+        }
+        if has_key && ui.button("在注册表编辑器中打开").clicked() {
+            pending.push((candidate_id.clone(), ManualRequest::OpenRegeditLeftover));
+            ui.close();
+        }
+        if ui.button("复制路径").clicked() {
+            ui.ctx().copy_text(location.clone());
+            ui.close();
+        }
+    });
+}
+
 /// Sends the collected manual-review request.
 ///
 /// Only the scheduled-task disable tracks a pending state: opening Regedit or
@@ -542,6 +617,36 @@ fn apply_manual_request(
             }
         }
         ManualRequest::OpenRegedit => {
+            let key = wizard
+                .leftovers
+                .iter()
+                .find(|candidate| candidate.id == candidate_id)
+                .and_then(|candidate| candidate.registry_key.clone());
+            match key {
+                Some(key) => {
+                    let _ = commands.send(GuiCommand::OpenRegeditKey { key });
+                }
+                None => {
+                    wizard.error = Some("此候选项没有注册表项".to_owned());
+                }
+            }
+        }
+        ManualRequest::OpenExplorer => {
+            let path = wizard
+                .leftovers
+                .iter()
+                .find(|candidate| candidate.id == candidate_id)
+                .and_then(|candidate| candidate.path.clone());
+            match path {
+                Some(path) if path.exists() => {
+                    let _ = commands.send(GuiCommand::OpenLeftoverInExplorer { path });
+                }
+                _ => {
+                    wizard.error = Some("路径已不存在".to_owned());
+                }
+            }
+        }
+        ManualRequest::OpenRegeditLeftover => {
             let key = wizard
                 .leftovers
                 .iter()
@@ -753,6 +858,35 @@ mod tests {
         assert!(!disable_task_blocked(None, true));
         assert!(!disable_task_blocked(Some(StartupScope::Machine), true));
         assert!(!disable_task_blocked(Some(StartupScope::User), true));
+    }
+
+    #[test]
+    fn leftover_row_paints_full_path_below_leaf_name() {
+        // Regression: same-named leftovers (e.g. three "VMware" AppData
+        // folders) were indistinguishable because only the leaf name showed.
+        let ctx = context();
+        let (commands, _received) = mpsc::channel();
+        let mut candidate = path_candidate(
+            "junk:vmware",
+            "VMware",
+            ConfidenceLevel::Questionable,
+            false,
+        );
+        candidate.path = Some(std::path::PathBuf::from(
+            r"C:\Users\zjw\AppData\Roaming\VMware",
+        ));
+        let mut wizard = leftover_wizard(vec![candidate]);
+        let output = render(&ctx, &mut wizard, &commands);
+        assert!(
+            texts(&output.shapes)
+                .iter()
+                .any(|(text, _)| text.contains(r"AppData\Roaming\VMware")),
+            "leftover row must paint the full path, got: {:?}",
+            texts(&output.shapes)
+                .iter()
+                .map(|(text, _)| text.clone())
+                .collect::<Vec<_>>()
+        );
     }
 
     #[test]

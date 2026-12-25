@@ -343,7 +343,10 @@ pub fn show(
         // the row closures cannot query input themselves.
         let shift_held = ui.input(|input| input.modifiers.shift);
         let mut builder = TableBuilder::new(ui)
-            .id_salt(("apps-table", columns.mask()))
+            // Stable id: including the visible-column mask here reset the
+            // scroll offset whenever the detail panel opened/closed and
+            // changed which columns fit.
+            .id_salt("apps-table")
             .striped(false)
             .resizable(false)
             .auto_shrink([false, false])

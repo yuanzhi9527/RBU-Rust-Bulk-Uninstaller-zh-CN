@@ -66,13 +66,6 @@ impl Columns {
         sum + COLUMN_GAP * (count - 1) as f32
     }
 
-    fn mask(self) -> u32 {
-        1 | 1 << 1
-            | u32::from(self.app) << 2
-            | u32::from(self.source) << 3
-            | u32::from(self.scope) << 4
-            | u32::from(self.status) << 5
-    }
 }
 
 /// Drop order: the linked app, then Scope, Source, and finally Status. `Name`
@@ -274,7 +267,10 @@ pub(super) fn table(
         let scroll_row =
             scroll_to.and_then(|id| indices.iter().position(|index| entries[*index].id == id));
         let mut builder = TableBuilder::new(ui)
-            .id_salt(("startup-table", columns.mask()))
+            // Stable id: including the visible-column mask here reset the
+            // scroll offset whenever the detail panel opened/closed and
+            // changed which columns fit.
+            .id_salt("startup-table")
             .striped(false)
             .resizable(false)
             .auto_shrink([false, false])

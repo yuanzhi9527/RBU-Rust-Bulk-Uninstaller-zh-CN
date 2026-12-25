@@ -106,11 +106,9 @@ impl TableColumns {
         sum + COLUMN_GAP * (count - 1) as f32
     }
 
+    /// Bitmask of visible columns. Test-only: using it in the table id
+    /// reset the scroll offset whenever the visible set changed.
     #[cfg(test)]
-    pub(super) fn contains(self, other: Self) -> bool {
-        self.mask() & other.mask() == other.mask()
-    }
-
     pub(super) fn mask(self) -> u32 {
         1 | 1 << 1
             | u32::from(self.publisher) << 2
@@ -121,6 +119,12 @@ impl TableColumns {
             | u32::from(self.quiet) << 7
             | u32::from(self.boot) << 8
     }
+
+    #[cfg(test)]
+    pub(super) fn contains(self, other: Self) -> bool {
+        self.mask() & other.mask() == other.mask()
+    }
+
 }
 
 /// Drop order is fixed: Version -> Quiet -> Source -> Boot -> Certificate

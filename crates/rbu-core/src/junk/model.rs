@@ -4,7 +4,7 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
-use crate::ports::RegistryKey;
+use crate::ports::{RegistryHive, RegistryKey};
 use crate::safety::ConfidenceLevel;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -168,6 +168,29 @@ pub struct JunkCandidate {
     pub reparse_point: bool,
 }
 
+impl JunkCandidate {
+    /// Full location shown to the user before deletion: the complete file
+    /// system path, or the registry key with its hive (and value name for
+    /// registry-value candidates). `display` alone is only the leaf name,
+    /// which cannot distinguish same-named leftovers in different places.
+    pub fn full_location(&self) -> String {
+        if let Some(path) = &self.path {
+            return path.display().to_string();
+        }
+        if let Some(key) = &self.registry_key {
+            let hive = match key.hive {
+                RegistryHive::Hklm => "HKEY_LOCAL_MACHINE",
+                RegistryHive::Hkcu => "HKEY_CURRENT_USER",
+            };
+            return match &self.registry_value {
+                Some(value) => format!("{hive}\\{}\\{value}", key.path),
+                None => format!("{hive}\\{}", key.path),
+            };
+        }
+        self.display.clone()
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct JunkFailure {
     pub label: String,
@@ -178,4 +201,60 @@ pub struct JunkFailure {
 pub struct JunkReport {
     pub candidates: Vec<JunkCandidate>,
     pub failures: Vec<JunkFailure>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ports::{RegistryHive, RegistryView};
+    use crate::safety::ConfidenceLevel;
+
+    fn candidate() -> JunkCandidate {
+        JunkCandidate {
+            id: "junk:test".into(),
+            app_ids: vec!["app".into()],
+            kind: JunkKind::AppDataDirectory,
+            path: None,
+            registry_key: None,
+            registry_value: None,
+            target: None,
+            display: "VMware".into(),
+            size_bytes: None,
+            confidence: ConfidenceLevel::Questionable,
+            hard_blocked: false,
+            reasons: Vec::new(),
+            selected_by_default: false,
+            manual_only: false,
+            reparse_point: false,
+        }
+    }
+
+    #[test]
+    fn full_location_shows_complete_path_not_leaf_name() {
+        let mut c = candidate();
+        c.path = Some(PathBuf::from(r"C:\Users\zjw\AppData\Roaming\VMware"));
+        assert_eq!(
+            c.full_location(),
+            r"C:\Users\zjw\AppData\Roaming\VMware"
+        );
+    }
+
+    #[test]
+    fn full_location_shows_registry_hive_key_and_value() {
+        let mut c = candidate();
+        c.registry_key = Some(RegistryKey::new(
+            RegistryHive::Hklm,
+            RegistryView::Native64,
+            r"Software\VMware, Inc.\VMware Workstation",
+        ));
+        assert_eq!(
+            c.full_location(),
+            r"HKEY_LOCAL_MACHINE\Software\VMware, Inc.\VMware Workstation"
+        );
+        c.registry_value = Some("VMware Tray".into());
+        assert_eq!(
+            c.full_location(),
+            r"HKEY_LOCAL_MACHINE\Software\VMware, Inc.\VMware Workstation\VMware Tray"
+        );
+    }
 }
