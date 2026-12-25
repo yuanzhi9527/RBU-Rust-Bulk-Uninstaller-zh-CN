@@ -528,6 +528,7 @@ pub fn show(
             &specs,
             &resolved,
             COLUMN_GAP,
+            HEADER_HEIGHT,
             persisted_widths,
         ) {
             actions.push(RowAction::SetColumnWidths(widths));

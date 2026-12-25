@@ -12,8 +12,8 @@ pub(super) const ROW_HEIGHT: f32 = 34.0;
 pub(super) const CHECKBOX_WIDTH: f32 = 42.0;
 pub(super) const ICON_WIDTH: f32 = 26.0;
 pub(super) const NAME_MIN: f32 = 160.0;
-/// Cap for a manually dragged Name column; automatic sizing is unbounded
-/// slack absorption, manual sizing stops here so other columns survive.
+/// Automatic-sizing cap for the Name column; a manual header drag may go
+/// far past it (see `column_resize::DRAG_MAX_WIDTH`).
 pub(super) const NAME_MAX: f32 = 720.0;
 pub(super) const PUBLISHER_MIN: f32 = 104.0;
 pub(super) const PUBLISHER_MAX: f32 = 360.0;

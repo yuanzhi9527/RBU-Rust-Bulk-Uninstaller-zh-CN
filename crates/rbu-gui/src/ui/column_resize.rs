@@ -12,6 +12,15 @@ use egui::{pos2, CursorIcon, Rect, Sense, Ui};
 use crate::theme;
 
 const GRAB_ZONE: f32 = 8.0;
+/// Manual drag bounds, deliberately far wider than the automatic layout
+/// bounds (`min`/`max`): auto sizing and column auto-hide keep their tuned
+/// ranges, but a user dragging a header divider can squeeze a column to a
+/// sliver or stretch it across the window, Excel-style.
+pub(crate) const DRAG_MIN_WIDTH: f32 = 28.0;
+pub(crate) const DRAG_MAX_WIDTH: f32 = 1200.0;
+/// The flexible name column keeps a little more room at its narrowest so
+/// rows stay identifiable.
+const FLEX_DRAG_MIN_WIDTH: f32 = 40.0;
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct ColumnSpec {
@@ -21,6 +30,10 @@ pub(crate) struct ColumnSpec {
     pub max: f32,
     pub resizable: bool,
     pub flexible: bool,
+    /// Clamp for a manually dragged/persisted width; wider than `min`/`max`,
+    /// which only bound automatic sizing.
+    pub drag_min: f32,
+    pub drag_max: f32,
 }
 
 impl ColumnSpec {
@@ -32,6 +45,8 @@ impl ColumnSpec {
             max: width,
             resizable: false,
             flexible: false,
+            drag_min: width,
+            drag_max: width,
         }
     }
 
@@ -43,6 +58,8 @@ impl ColumnSpec {
             max: max.max(min),
             resizable: true,
             flexible: false,
+            drag_min: DRAG_MIN_WIDTH.min(min),
+            drag_max: DRAG_MAX_WIDTH.max(max),
         }
     }
 
@@ -54,6 +71,8 @@ impl ColumnSpec {
             max: f32::INFINITY,
             resizable: false,
             flexible: true,
+            drag_min: min,
+            drag_max: f32::INFINITY,
         }
     }
 
@@ -68,7 +87,14 @@ impl ColumnSpec {
             max: max.max(min),
             resizable: true,
             flexible: true,
+            drag_min: FLEX_DRAG_MIN_WIDTH.min(min),
+            drag_max: DRAG_MAX_WIDTH.max(max),
         }
+    }
+
+    /// Clamp a manually chosen width (drag or persisted override).
+    fn clamp_manual(&self, width: f32) -> f32 {
+        width.clamp(self.drag_min, self.drag_max.max(self.drag_min))
     }
 }
 
@@ -127,12 +153,13 @@ pub(crate) fn layout(
                 // A dragged flexible column keeps its chosen width; the
                 // caller auto-hides optional columns if the total overflows.
                 override_for(spec)
-                    .map(|width| width.clamp(spec.min, spec.max.max(spec.min)))
+                    .map(|width| spec.clamp_manual(width))
                     .unwrap_or(spec.min)
             } else {
-                override_for(spec)
-                    .unwrap_or(spec.default)
-                    .clamp(spec.min, spec.max.max(spec.min))
+                match override_for(spec) {
+                    Some(width) => spec.clamp_manual(width),
+                    None => spec.default.clamp(spec.min, spec.max.max(spec.min)),
+                }
             }
         })
         .collect();
@@ -168,9 +195,23 @@ fn merged_widths(
     merged
 }
 
-/// Register the 8px grab zones on every resizable column boundary, update the
-/// dragged width, and paint the hover/drag guide. Call after the table body has
-/// been laid out so the guide sits on top of the rows.
+/// Grab zone for one divider: header band only, so dragging across data
+/// rows (scrolling, selecting) can never resize a column. A drag started in
+/// the header keeps tracking even if the pointer leaves the band.
+fn grab_rect(table_rect: Rect, x: f32, header_height: f32) -> Rect {
+    Rect::from_min_max(
+        pos2(x - GRAB_ZONE * 0.5, table_rect.top()),
+        pos2(
+            x + GRAB_ZONE * 0.5,
+            (table_rect.top() + header_height.max(0.0)).min(table_rect.bottom()),
+        ),
+    )
+}
+
+/// Register the 8px grab zones on every resizable column boundary within
+/// the header band, update the dragged width, and paint the hover/drag
+/// guide. Call after the table body has been laid out so the guide sits on
+/// top of the rows.
 /// Returns the full width map to persist when a drag ends or a divider is
 /// double-clicked back to automatic; `None` while nothing changed.
 pub(crate) fn dividers(
@@ -180,33 +221,17 @@ pub(crate) fn dividers(
     specs: &[ColumnSpec],
     widths: &[f32],
     gap: f32,
+    header_height: f32,
     persisted: &BTreeMap<String, f32>,
 ) -> Option<BTreeMap<String, f32>> {
     let tokens = *theme::tokens(ui);
     let id = state_id(key);
     let mut state = read_state(ui, key);
     let primary_down = ui.input(|input| input.pointer.primary_down());
-    let flex_index = specs.iter().position(|spec| spec.flexible);
-    let flex_slack = flex_index
-        .and_then(|index| {
-            specs
-                .get(index)
-                .zip(widths.get(index))
-                .map(|(spec, width)| (width - spec.min).max(0.0))
-        })
-        .unwrap_or(0.0);
-
     let mut prefix = 0.0;
     let mut hover_guide = None;
     let mut active_guide = None;
     let mut changed = false;
-    // A manually sized flexible column no longer absorbs slack, so other
-    // columns may grow to their own max and let auto-hide make room.
-    let flex_is_manual = flex_index.is_some_and(|index| {
-        let spec = &specs[index];
-        !state.removed.contains(spec.id)
-            && (state.widths.contains_key(spec.id) || persisted.contains_key(spec.id))
-    });
 
     for (index, spec) in specs.iter().enumerate() {
         prefix += widths.get(index).copied().unwrap_or(0.0);
@@ -219,10 +244,7 @@ pub(crate) fn dividers(
             table_rect.left() + prefix + gap * (index as f32 + 0.5)
         };
         let x = x.clamp(table_rect.left() + 4.0, table_rect.right() - 4.0);
-        let grab = Rect::from_min_max(
-            pos2(x - GRAB_ZONE * 0.5, table_rect.top()),
-            pos2(x + GRAB_ZONE * 0.5, table_rect.bottom()),
-        );
+        let grab = grab_rect(table_rect, x, header_height);
         let response = ui.interact(grab, id.with(("divider", spec.id)), Sense::click_and_drag());
         let is_active = state.drag.as_ref().is_some_and(|drag| drag.id == spec.id);
 
@@ -239,21 +261,15 @@ pub(crate) fn dividers(
                 .input(|input| input.pointer.press_origin().map(|p| p.x))
                 .or_else(|| response.interact_pointer_pos().map(|position| position.x))
                 .unwrap_or(x);
-            let current = widths
-                .get(index)
-                .copied()
-                .unwrap_or(spec.default)
-                .clamp(spec.min, spec.max.max(spec.min));
-            let ceiling = if spec.flexible || flex_is_manual {
-                spec.max
-            } else {
-                spec.max.min(current + flex_slack)
-            };
+            let current = spec.clamp_manual(widths.get(index).copied().unwrap_or(spec.default));
+            // No slack ceiling: a column may grow past the flexible
+            // column's spare room; the caller auto-hides optional columns
+            // when the total overflows.
             state.drag = Some(DragState {
                 id: spec.id,
                 start_width: current,
                 start_pointer_x: pointer_x,
-                ceiling: ceiling.max(spec.min),
+                ceiling: spec.drag_max.max(spec.drag_min),
             });
         }
 
@@ -266,7 +282,7 @@ pub(crate) fn dividers(
                     .unwrap_or(drag.start_pointer_x);
                 let previous_width = widths.get(index).copied().unwrap_or(spec.default);
                 let width = (drag.start_width + pointer_x - drag.start_pointer_x)
-                    .clamp(spec.min, drag.ceiling);
+                    .clamp(spec.drag_min, drag.ceiling);
                 state.widths.insert(spec.id, width);
                 state.removed.remove(spec.id);
                 // Keep the guide on the real column boundary after the width is
@@ -296,10 +312,17 @@ pub(crate) fn dividers(
     }
 
     if let Some(guide_x) = active_guide.or(hover_guide) {
+        // Hover guide stays in the header band where the handle lives; an
+        // active drag paints the full-height boundary being moved.
+        let guide_bottom = if active_guide.is_some() {
+            table_rect.bottom()
+        } else {
+            (table_rect.top() + header_height.max(0.0)).min(table_rect.bottom())
+        };
         ui.painter().rect_filled(
             Rect::from_min_max(
                 pos2(guide_x - 1.0, table_rect.top()),
-                pos2(guide_x + 1.0, table_rect.bottom()),
+                pos2(guide_x + 1.0, guide_bottom),
             ),
             0.0,
             tokens.accent,
@@ -334,5 +357,32 @@ mod tests {
         let spec = ColumnSpec::flexible_resizable("name", 160.0, 720.0);
         assert!(spec.flexible && spec.resizable);
         assert_eq!((spec.min, spec.max), (160.0, 720.0));
+        // Manual drag range is far wider than the automatic bounds.
+        assert_eq!((spec.drag_min, spec.drag_max), (40.0, DRAG_MAX_WIDTH));
+        assert_eq!(spec.clamp_manual(10.0), 40.0);
+        assert_eq!(spec.clamp_manual(5000.0), DRAG_MAX_WIDTH);
+        assert_eq!(spec.clamp_manual(320.0), 320.0);
+    }
+
+    #[test]
+    fn resizable_spec_drag_range_exceeds_auto_bounds() {
+        let spec = ColumnSpec::resizable("publisher", 104.0, 180.0, 360.0);
+        assert_eq!((spec.min, spec.max), (104.0, 360.0));
+        assert_eq!(spec.drag_min, DRAG_MIN_WIDTH);
+        assert_eq!(spec.drag_max, DRAG_MAX_WIDTH);
+        assert_eq!(spec.clamp_manual(28.0), 28.0);
+        assert_eq!(spec.clamp_manual(1200.0), 1200.0);
+    }
+
+    #[test]
+    fn grab_zone_covers_header_band_only() {
+        let table = Rect::from_min_max(pos2(10.0, 20.0), pos2(810.0, 620.0));
+        let grab = grab_rect(table, 300.0, 32.0);
+        assert_eq!(grab.top(), 20.0);
+        assert_eq!(grab.bottom(), 52.0);
+        assert!(grab.contains(pos2(300.0, 40.0)));
+        // Data rows below the header never hit the resize handle.
+        assert!(!grab.contains(pos2(300.0, 100.0)));
+        assert!(!grab.contains(pos2(300.0, 619.0)));
     }
 }

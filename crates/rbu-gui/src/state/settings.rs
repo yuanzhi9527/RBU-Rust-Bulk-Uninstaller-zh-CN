@@ -359,7 +359,9 @@ impl PersistedState {
             COLUMN_IDS.contains(&id.as_str()) && width.is_finite() && *width > 0.0
         });
         for width in self.column_widths.values_mut() {
-            *width = width.clamp(40.0, 900.0);
+            // Manual drag range (see ui::column_resize): keep in sync so a
+            // width the user dragged to survives a restart unchanged.
+            *width = width.clamp(24.0, 1200.0);
         }
     }
 }
@@ -1045,13 +1047,15 @@ mod tests {
         state.column_widths = BTreeMap::from([
             ("name".to_string(), 420.0),
             ("publisher".to_string(), 5000.0),
+            ("boot".to_string(), 10.0),
             ("bogus".to_string(), 100.0),
             ("size".to_string(), f32::NAN),
         ]);
         save_state(&path, &state).unwrap();
         let loaded = load_state(&path);
         assert_eq!(loaded.state.column_widths.get("name"), Some(&420.0));
-        assert_eq!(loaded.state.column_widths.get("publisher"), Some(&900.0));
+        assert_eq!(loaded.state.column_widths.get("publisher"), Some(&1200.0));
+        assert_eq!(loaded.state.column_widths.get("boot"), Some(&24.0));
         assert!(!loaded.state.column_widths.contains_key("bogus"));
         assert!(!loaded.state.column_widths.contains_key("size"));
     }

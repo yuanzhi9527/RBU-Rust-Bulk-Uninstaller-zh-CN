@@ -598,6 +598,7 @@ pub(super) fn table(
             &specs,
             &resolved,
             COLUMN_GAP,
+            HEADER_HEIGHT,
             &std::collections::BTreeMap::new(),
         );
     });
