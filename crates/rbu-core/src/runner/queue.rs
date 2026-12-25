@@ -1016,7 +1016,7 @@ fn run_appx(shared: &Arc<Shared>, index: usize, app: &AppEntry, token: &Cancella
                 app,
                 QueueItemStatus::TimedOut,
                 1,
-                Some("AppX removal timed out".into()),
+                Some("移除 AppX 应用超时".into()),
             );
             finish_result(shared, index, result);
         }
@@ -1025,7 +1025,7 @@ fn run_appx(shared: &Arc<Shared>, index: usize, app: &AppEntry, token: &Cancella
                 app,
                 QueueItemStatus::Failed,
                 1,
-                Some(format!("AppX removal failed: {error}")),
+                Some(format!("移除 AppX 应用失败：{error}")),
             );
             finish_result(shared, index, result);
         }

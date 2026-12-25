@@ -15,23 +15,23 @@ use crate::command::CommandSpec;
 pub enum RunnerError {
     #[error("{0}")]
     Message(String),
-    #[error("process launch failed: {0}")]
+    #[error("启动进程失败：{0}")]
     Launch(String),
-    #[error("process wait failed: {0}")]
+    #[error("等待进程失败：{0}")]
     Wait(String),
-    #[error("process termination failed: {0}")]
+    #[error("终止进程失败：{0}")]
     Terminate(String),
-    #[error("locking process scan failed: {0}")]
+    #[error("扫描占用进程失败：{0}")]
     Locks(String),
-    #[error("restore point failed: {0}")]
+    #[error("创建还原点失败：{0}")]
     Restore(String),
-    #[error("AppX removal failed: {0}")]
+    #[error("移除 AppX 应用失败：{0}")]
     Appx(String),
-    #[error("operation aborted")]
+    #[error("操作已中止")]
     Aborted,
-    #[error("operation terminated by user")]
+    #[error("操作已被用户终止")]
     Terminated,
-    #[error("operation timed out")]
+    #[error("操作超时")]
     TimedOut,
 }
 

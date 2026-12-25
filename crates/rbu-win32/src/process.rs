@@ -8,17 +8,24 @@ use std::time::Duration;
 
 use rbu_core::command::CommandSpec;
 use rbu_core::runner::{ProcessLauncher, ProcessOutcome, RunnerError, RunningProcess};
-use windows::core::{PCWSTR, PWSTR};
-use windows::Win32::Foundation::{CloseHandle, ERROR_ACCESS_DENIED, HANDLE, HWND, POINT};
+use windows::core::{w, PCWSTR, PWSTR};
+use windows::Win32::Foundation::{
+    CloseHandle, GetLastError, ERROR_ACCESS_DENIED, ERROR_CANCELLED, HANDLE, HWND, POINT,
+    WAIT_OBJECT_0, WAIT_TIMEOUT,
+};
 use windows::Win32::System::Environment::{FreeEnvironmentStringsW, GetEnvironmentStringsW};
 use windows::Win32::System::Threading::{
-    CreateProcessW, GetCurrentProcessId, GetExitCodeProcess, OpenProcess,
-    QueryFullProcessImageNameW, ResumeThread, TerminateProcess, CREATE_SUSPENDED,
-    CREATE_UNICODE_ENVIRONMENT, PROCESS_INFORMATION, PROCESS_NAME_FORMAT,
+    CreateProcessW, GetCurrentProcessId, GetExitCodeProcess, GetProcessId, OpenProcess,
+    QueryFullProcessImageNameW, ResumeThread, TerminateProcess, WaitForSingleObject,
+    CREATE_SUSPENDED, CREATE_UNICODE_ENVIRONMENT, PROCESS_INFORMATION, PROCESS_NAME_FORMAT,
     PROCESS_QUERY_LIMITED_INFORMATION, STARTUPINFOW,
+};
+use windows::Win32::UI::Shell::{
+    ShellExecuteExW, SEE_MASK_NOASYNC, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     GetAncestor, GetCursorPos, GetWindowTextW, GetWindowThreadProcessId, WindowFromPoint, GA_ROOT,
+    SW_SHOWNORMAL,
 };
 
 use crate::error::Win32Error;
@@ -71,7 +78,8 @@ fn launch(command: &CommandSpec) -> Result<Box<dyn RunningProcess>, Win32Error> 
     // until this call returns; the block is a double-NUL-terminated UTF-16
     // buffer built with CREATE_UNICODE_ENVIRONMENT set. The parent environment
     // is only read, never modified.
-    unsafe {
+    // SAFETY: see above.
+    let created = unsafe {
         CreateProcessW(
             PCWSTR(program_wide.as_ptr()),
             Some(PWSTR(command_line.as_mut_ptr())),
@@ -83,7 +91,18 @@ fn launch(command: &CommandSpec) -> Result<Box<dyn RunningProcess>, Win32Error> 
             current_directory_ptr,
             &startup,
             &mut process_info,
-        )?;
+        )
+    };
+    if let Err(error) = created {
+        let error = Win32Error::from(error);
+        // Machine-wide uninstallers carry a requireAdministrator manifest, so
+        // CreateProcessW refuses with ERROR_ELEVATION_REQUIRED (740) from an
+        // unelevated RBU. Retry the same command through the UAC prompt
+        // instead of failing the uninstall outright.
+        if needs_elevation(error.code()) {
+            return launch_elevated(command, &program);
+        }
+        return Err(error);
     }
 
     let process = OwnedHandle(process_info.hProcess);
@@ -109,9 +128,92 @@ fn launch(command: &CommandSpec) -> Result<Box<dyn RunningProcess>, Win32Error> 
     guard.disarm();
     Ok(Box::new(Win32RunningProcess {
         process,
-        job,
+        job: Some(job),
         pid: process_info.dwProcessId,
     }))
+}
+
+/// `ERROR_ELEVATION_REQUIRED`: the target's manifest demands an admin token.
+const ERROR_ELEVATION_REQUIRED_CODE: i32 = 740;
+
+fn needs_elevation(code: i32) -> bool {
+    code == ERROR_ELEVATION_REQUIRED_CODE
+}
+
+/// A declined UAC prompt surfaces as bare `ERROR_CANCELLED` (1223) in the
+/// thread last-error and/or `HRESULT_FROM_WIN32(1223)` from ShellExecuteExW.
+fn is_uac_cancelled(last_error: u32, hresult: u32) -> bool {
+    last_error == ERROR_CANCELLED.0 || hresult == 0x8007_04C7 || hresult == ERROR_CANCELLED.0
+}
+
+/// Parameters for ShellExecuteExW: arguments only (the program is `lpFile`),
+/// rendered exactly as the command line would be, so silent flags and the
+/// raw NSIS `_?=` token survive unchanged.
+fn render_parameters(command: &CommandSpec) -> String {
+    command
+        .arguments
+        .iter()
+        .map(|argument| argument.render())
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// Relaunch `command` elevated through the `runas` verb after CreateProcessW
+/// refused with 740. The user sees the standard UAC prompt; declining it is
+/// reported as a cancelled authorization, not a generic launch failure.
+fn launch_elevated(
+    command: &CommandSpec,
+    program: &Path,
+) -> Result<Box<dyn RunningProcess>, Win32Error> {
+    let program_wide = wide(&program.to_string_lossy());
+    let parameters = wide(&render_parameters(command));
+    let directory = command
+        .working_directory
+        .as_deref()
+        .filter(|path| path.is_dir())
+        .map(|path| wide(&path.to_string_lossy()));
+
+    let mut info = SHELLEXECUTEINFOW {
+        cbSize: std::mem::size_of::<SHELLEXECUTEINFOW>() as u32,
+        fMask: SEE_MASK_NOCLOSEPROCESS | SEE_MASK_NOASYNC,
+        lpVerb: w!("runas"),
+        lpFile: PCWSTR(program_wide.as_ptr()),
+        lpParameters: PCWSTR(parameters.as_ptr()),
+        lpDirectory: directory
+            .as_ref()
+            .map_or(PCWSTR::null(), |path| PCWSTR(path.as_ptr())),
+        nShow: SW_SHOWNORMAL.0,
+        ..Default::default()
+    };
+
+    // SAFETY: all UTF-16 buffers are null-terminated and outlive the call;
+    // `info` is fully initialized with the right cbSize. On success the
+    // returned process handle is owned below.
+    if let Err(error) = unsafe { ShellExecuteExW(&mut info) } {
+        // SAFETY: reads the calling thread's last-error code only.
+        let last = unsafe { GetLastError() };
+        if is_uac_cancelled(last.0, error.code().0 as u32) {
+            return Err(Win32Error::Message(
+                "已取消管理员授权，卸载未执行".to_string(),
+            ));
+        }
+        return Err(Win32Error::from(error));
+    }
+    if info.hProcess.is_invalid() {
+        return Err(Win32Error::Message(
+            "提权启动未返回进程句柄".to_string(),
+        ));
+    }
+    let process = OwnedHandle(info.hProcess);
+    // SAFETY: `process` is the live handle returned by ShellExecuteExW.
+    let pid = unsafe { GetProcessId(process.0) };
+    // Track children (NSIS copies itself) when possible. Assigning a
+    // high-integrity process to our job can be refused; then waiting falls
+    // back to the process handle alone.
+    let job = Win32Job::create()
+        .ok()
+        .filter(|job| job.assign(process.0).is_ok());
+    Ok(Box::new(Win32RunningProcess { process, job, pid }))
 }
 
 /// Terminates a still-suspended child on drop unless [`Self::disarm`]ed.
@@ -157,7 +259,8 @@ where
 
 struct Win32RunningProcess {
     process: OwnedHandle,
-    job: Win32Job,
+    /// `None` only for an elevated process that refused job assignment.
+    job: Option<Win32Job>,
     pid: u32,
 }
 
@@ -171,11 +274,25 @@ impl RunningProcess for Win32RunningProcess {
     }
 
     fn wait(&mut self, timeout: Duration) -> Result<ProcessOutcome, RunnerError> {
-        if !self
-            .job
-            .wait_until_empty(timeout)
-            .map_err(|error| RunnerError::wait(error.to_string()))?
-        {
+        let finished = match &self.job {
+            Some(job) => job
+                .wait_until_empty(timeout)
+                .map_err(|error| RunnerError::wait(error.to_string()))?,
+            None => {
+                let millis = u32::try_from(timeout.as_millis()).unwrap_or(u32::MAX);
+                // SAFETY: the process handle is owned by this value.
+                match unsafe { WaitForSingleObject(self.process.0, millis) } {
+                    WAIT_OBJECT_0 => true,
+                    WAIT_TIMEOUT => false,
+                    other => {
+                        return Err(RunnerError::wait(format!(
+                            "等待提权进程失败（状态 {other:?}）"
+                        )))
+                    }
+                }
+            }
+        };
+        if !finished {
             return Ok(ProcessOutcome::TimedOut);
         }
 
@@ -187,9 +304,18 @@ impl RunningProcess for Win32RunningProcess {
     }
 
     fn terminate(&mut self) -> Result<(), RunnerError> {
-        self.job
-            .terminate(1)
-            .map_err(|error| RunnerError::terminate(error.to_string()))
+        match &self.job {
+            Some(job) => job
+                .terminate(1)
+                .map_err(|error| RunnerError::terminate(error.to_string())),
+            None => {
+                // SAFETY: the process handle is owned by this value. An
+                // elevated process may refuse termination from here; that
+                // error is reported, not hidden.
+                unsafe { TerminateProcess(self.process.0, 1) }
+                    .map_err(|error| RunnerError::terminate(error.to_string()))
+            }
+        }
     }
 }
 
@@ -473,6 +599,41 @@ pub fn spawn_detached(program: &Path, arguments: &[&std::ffi::OsStr]) -> Result<
 mod tests {
     use super::*;
     use rbu_core::command::CommandArgument;
+
+    #[test]
+    fn only_error_740_triggers_elevated_retry() {
+        assert!(needs_elevation(740));
+        assert!(!needs_elevation(5));
+        assert!(!needs_elevation(2));
+        assert!(!needs_elevation(1223));
+    }
+
+    #[test]
+    fn uac_decline_maps_to_cancelled_authorization() {
+        assert!(is_uac_cancelled(1223, 0));
+        assert!(is_uac_cancelled(0, 0x8007_04C7));
+        assert!(is_uac_cancelled(0, 1223));
+        assert!(!is_uac_cancelled(5, 0x8007_0005));
+        assert!(!is_uac_cancelled(0, 0));
+    }
+
+    #[test]
+    fn elevated_parameters_keep_silent_and_raw_nsis_tokens() {
+        let command = CommandSpec {
+            program: PathBuf::from(r"C:\Program Files\Watt Toolkit\unins000.exe"),
+            arguments: vec![
+                CommandArgument::Quoted("/S".to_string()),
+                CommandArgument::Quoted("two words".to_string()),
+                CommandArgument::Raw(r"_?=C:\Program Files\Watt Toolkit".to_string()),
+            ],
+            working_directory: None,
+            env: Default::default(),
+        };
+        assert_eq!(
+            render_parameters(&command),
+            r#"/S "two words" _?=C:\Program Files\Watt Toolkit"#
+        );
+    }
 
     #[test]
     fn maps_access_denied_to_access_denied_error() {

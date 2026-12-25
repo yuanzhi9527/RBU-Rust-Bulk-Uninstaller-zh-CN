@@ -575,11 +575,11 @@ pub trait WindowsUpdateSource: Send + Sync {
 
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
 pub enum ElevationError {
-    #[error("elevation was cancelled or denied")]
+    #[error("已取消管理员授权")]
     Cancelled,
-    #[error("elevation failed: {0}")]
+    #[error("提权失败：{0}")]
     Failed(String),
-    #[error("elevated process exited with code {0}")]
+    #[error("提权进程退出，退出码 {0}")]
     ExitCode(u32),
 }
 
@@ -590,7 +590,7 @@ pub trait ElevationService: Send + Sync {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
-#[error("restore point failed with status {code}")]
+#[error("创建还原点失败，状态码 {code}")]
 pub struct RestorePointError {
     pub code: u32,
 }
