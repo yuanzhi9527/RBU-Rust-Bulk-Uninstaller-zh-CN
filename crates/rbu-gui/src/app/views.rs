@@ -457,7 +457,10 @@ impl RbuApp {
     /// sidebar closed for layout only; the persisted collapse preference is not
     /// overwritten by that automatic collapse.
     pub(super) fn sidebar(&mut self, root: &mut egui::Ui) {
-        const TABLE_FLOOR_AND_GUTTERS: f32 = 480.0 + 24.0 + 24.0;
+        // Keep enough table width for the core columns (name/publisher/size/date)
+        // when the Inspector docks; below this the sidebar collapses for layout only
+        // instead of squeezing the table into a few pill columns.
+        const TABLE_FLOOR_AND_GUTTERS: f32 = 880.0 + 24.0 + 24.0;
         let inspector_active = matches!(self.tab, Tab::Applications | Tab::Hidden)
             && (self.model.focused_app().is_some() || self.inspector_last_app.is_some());
         let viewport_width = root.ctx().content_rect().width();
@@ -487,7 +490,10 @@ impl RbuApp {
     /// Collapsible left sidebar for the Startup tab, sharing the Applications
     /// shell width, animation, persistence, and narrow-view inspector rule.
     pub(super) fn startup_sidebar(&mut self, root: &mut egui::Ui) {
-        const TABLE_FLOOR_AND_GUTTERS: f32 = 480.0 + 24.0 + 24.0;
+        // Keep enough table width for the core columns (name/publisher/size/date)
+        // when the Inspector docks; below this the sidebar collapses for layout only
+        // instead of squeezing the table into a few pill columns.
+        const TABLE_FLOOR_AND_GUTTERS: f32 = 880.0 + 24.0 + 24.0;
         let inspector_active = self.startup.focused_entry().is_some();
         let viewport_width = root.ctx().content_rect().width();
         let force_collapsed = inspector_active

@@ -123,8 +123,10 @@ impl TableColumns {
     }
 }
 
-/// Drop order is fixed: Version -> Quiet -> Source -> Install date -> Publisher
-/// -> Certificate -> Boot. Name, Size, checkbox and icon never drop. Widths
+/// Drop order is fixed: Version -> Quiet -> Source -> Boot -> Certificate
+/// -> Install date -> Publisher, so the core identity columns (publisher and
+/// install date) outlast the status pills when the Inspector docks and the
+/// table narrows. Name, Size, checkbox and icon never drop. Widths
 /// include inter-column gaps.
 pub(super) fn visible_columns(
     table_width: f32,
@@ -152,10 +154,10 @@ pub(super) fn visible_columns(
         |c: &mut TableColumns| c.version = false,
         |c: &mut TableColumns| c.quiet = false,
         |c: &mut TableColumns| c.source = false,
+        |c: &mut TableColumns| c.boot = false,
+        |c: &mut TableColumns| c.certificate = false,
         |c: &mut TableColumns| c.install_date = false,
         |c: &mut TableColumns| c.publisher = false,
-        |c: &mut TableColumns| c.certificate = false,
-        |c: &mut TableColumns| c.boot = false,
     ] {
         next(&mut columns);
         if budget >= columns.min_width() {

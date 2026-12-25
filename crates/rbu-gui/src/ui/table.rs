@@ -1633,8 +1633,8 @@ mod tests {
             assert!(columns.install_date, "Install date hidden at {width}");
             assert!(width >= columns.min_width());
         }
-        // Drop order: Version -> Quiet -> Source -> Install date -> Publisher
-        // -> Certificate -> Boot. With the wider Source column, 850 keeps
+        // Drop order: Version -> Quiet -> Source -> Boot -> Certificate
+        // -> Install date -> Publisher. With the wider Source column, 850 keeps
         // Source after Version and Quiet drop; 800 then drops Source too.
         let at_850 = visible_columns(850.0, ColumnVisibility::default(), false);
         assert!(!at_850.version && !at_850.quiet);
@@ -1648,6 +1648,11 @@ mod tests {
         let at_800 = visible_columns(800.0, ColumnVisibility::default(), false);
         assert!(!at_800.version && !at_800.quiet && !at_800.source);
         assert!(at_800.install_date && at_800.publisher && at_800.boot);
+        // Inspector-docked narrow table (~700px once the sidebar collapses): the core
+        // publisher/install-date columns survive; status pills drop first.
+        let docked = visible_columns(700.0, ColumnVisibility::default(), true);
+        assert!(docked.publisher && docked.install_date);
+        assert!(!docked.boot && !docked.certificate && !docked.source);
         let at_900 = visible_columns(900.0, ColumnVisibility::default(), false);
         assert!(!at_900.version && !at_900.quiet && at_900.source);
         // User visibility is applied before auto-hide: hidden columns never
@@ -1671,7 +1676,7 @@ mod tests {
             !with_inspector.version && !with_inspector.quiet,
             "the inspector reserve drops Quiet at 1000px as well"
         );
-        // Boot is last to go when all other optional columns are already hidden.
+        // Boot still auto-hides when it is the only optional column left.
         let only_boot = ColumnVisibility {
             publisher: false,
             version: false,
@@ -1684,7 +1689,7 @@ mod tests {
         let mut previous = visible_columns(380.0, only_boot, false);
         assert!(
             !previous.boot,
-            "Boot auto-hides last once width is too tight"
+            "Boot auto-hides once width is too tight"
         );
         for width in 381..=1200 {
             let current = visible_columns(width as f32, only_boot, false);
