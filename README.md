@@ -36,7 +36,7 @@ RBU 是 [Bulk Crap Uninstaller](https://github.com/Klocman/Bulk-Crap-Uninstaller
 - **14 个来源并行发现**：注册表（HKLM/HKCU 32/64 位）、MSI、Microsoft Store/MSIX、Winget、Scoop、Chocolatey、Steam、Epic、GOG、EA App、Ubisoft Connect、孤立/便携应用文件夹，以及可选的 Windows 可选功能与可移除的 Windows 更新。
 - **从目录卸载绿色软件**：无已安装条目的便携程序也能删目录+清残留，系统/共享目录会被拒绝。
 - **批量与强制卸载**：交互式卸载程序优先于静默式，支持可选的非 MSI 并行执行（MSI 串行），卸载程序损坏时可强制卸载；取消、重试、终止卡死进程都有明确入口。
-- **安全的残留与注册表清理**：按可信度评分（`VeryGood` 到 `Bad`）清理残留文件夹、AppData/ProgramData、快捷方式、注册表键、计划任务、失效卸载项；删除注册表键前自动导出 `.reg` 备份，文件默认进回收站。
+- **安全的残留与注册表清理**（参考 BCU 增强）：按可信度评分（`VeryGood` 到 `Bad`）扫描安装目录、AppData/LocalLow/VirtualStore、Program Files 残留文件夹、快捷方式、注册表应用键（含 VirtualStore 与按安装路径证明的键）、卸载键、MSI 安装记录、COM 注册、事件日志来源、启动项注册表值、防火墙规则、兼容性标志、Installer Folders 记录、已注册应用、计划任务、服务、WER 错误报告、Prefetch、残留卸载程序文件；名称匹配支持去分隔符变体（如 `AcmeEditor`）。COM/Prefetch/RunOnce 等不确定项默认不勾选；删除注册表前自动导出 `.reg` 备份并在删除前复验指向，文件默认进回收站。测试环境见 `docs/testing.md`，一键运行 `bash scripts/test-all.sh`。
 - **启动项管理、磁盘占用树图、检查器侧边栏**、深色/浅色/跟随系统主题。
 - **标签与预设**：本地标签（安全、臃肿、谨慎）、可复用的 `.rbul` 预设、只读导入 BCU 的 `.bcul` 列表。
 - **默认非提权运行**：只在卸载全用户应用、改 HKLM 或创建还原点时才请求管理员权限。

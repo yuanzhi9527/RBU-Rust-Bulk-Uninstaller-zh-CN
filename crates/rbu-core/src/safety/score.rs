@@ -6,7 +6,7 @@ use std::path::Path;
 use crate::model::AppEntry;
 use crate::ports::{DirEntryMeta, FileSystem, RegistryKey};
 use crate::safety::{ConfidenceLevel, PathRole, RegistryRole, SafetyAssessment};
-use crate::util::{normalize_name_key, normalize_path_key, path_is_within};
+use crate::util::{names_match, normalize_name_key, normalize_path_key, path_is_within};
 
 const USER_DATA_EXTENSIONS: &[&str] = &[
     "doc", "docx", "xls", "xlsx", "ppt", "pptx", "pdf", "sqlite", "sqlite3", "db", "save", "json",
@@ -56,7 +56,9 @@ pub fn score_path_with_key(
                 .as_deref()
                 .map(normalize_name_key)
                 .unwrap_or_default();
-            if leaf == app_name || (!publisher.is_empty() && leaf == publisher) {
+            if names_match(&leaf, &app_name)
+                || (!publisher.is_empty() && leaf == publisher)
+            {
                 (
                     ConfidenceLevel::Good,
                     "app data folder name matches the removed app or publisher",
@@ -91,6 +93,14 @@ pub fn score_path_with_key(
                 )
             }
         }
+        PathRole::PrefetchFile => (
+            ConfidenceLevel::Questionable,
+            "prefetch file name matches an executable of the removed app",
+        ),
+        PathRole::UninstallerFile => (
+            ConfidenceLevel::Good,
+            "exact uninstaller executable recorded for the removed app",
+        ),
         PathRole::Other => (ConfidenceLevel::Questionable, "path requires manual review"),
     };
 
@@ -115,6 +125,26 @@ pub fn score_registry(app: &AppEntry, key: &RegistryKey, role: RegistryRole) -> 
         RegistryRole::AppKey => (
             ConfidenceLevel::Good,
             "registry key name matches the removed app",
+        ),
+        RegistryRole::AppKeyByPath => (
+            ConfidenceLevel::Good,
+            "registry key value points inside the removed install location",
+        ),
+        RegistryRole::RegistryValue => (
+            ConfidenceLevel::Good,
+            "registry value points inside the removed install location",
+        ),
+        RegistryRole::MsiInstallerKey => (
+            ConfidenceLevel::VeryGood,
+            "MSI installer record for the removed product GUID",
+        ),
+        RegistryRole::ComKey => (
+            ConfidenceLevel::Questionable,
+            "COM server binary is inside the removed install location; registration may be shared",
+        ),
+        RegistryRole::EventLogKey => (
+            ConfidenceLevel::Good,
+            "event log source message file is inside the removed install location",
         ),
         RegistryRole::Other => (
             ConfidenceLevel::Questionable,

@@ -2546,7 +2546,7 @@ mod tests {
             Err("unexpected".into())
         });
         assert!(ids.is_empty(), "C:\\App2 must not overlap C:\\App: {ids:?}");
-        let (ids, _) =
+        let (ids, _, _) =
             resolve_dropped_paths_with(&apps, &[PathBuf::from(r"C:\App\bin\app.exe")], |_| {
                 Err("unexpected".into())
             });

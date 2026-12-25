@@ -206,6 +206,12 @@ pub fn show(
     card.show(ui, |ui| {
         // Flush rows: vertical item spacing would open dead hover gaps.
         ui.spacing_mut().item_spacing = Vec2::new(COLUMN_GAP, 0.0);
+        // Non-floating scrollbar with an outer margin: the bar stays clear
+        // of the card edge (and of the inspector divider next to it), so
+        // grabbing it cannot be mistaken for a panel resize.
+        ui.spacing_mut().scroll.floating = false;
+        ui.spacing_mut().scroll.bar_width = 12.0;
+        ui.spacing_mut().scroll.bar_outer_margin = 6.0;
         // Rows are click targets, not text: dragging must never select cell text.
         ui.style_mut().interaction.selectable_labels = false;
         ui.visuals_mut().widgets.noninteractive.bg_stroke = egui::Stroke::NONE;
@@ -682,6 +688,67 @@ mod tests {
             (second, first)
         };
         (lighter + 0.05) / (darker + 0.05)
+    }
+
+
+    #[test]
+    fn table_with_inspector_open_renders_at_common_widths() {
+        use crate::test_support::{paint, texts};
+        use crate::worker::icons::{IconCache, IconRequest};
+        use std::sync::mpsc;
+
+        let mut model = AppListModel::default();
+        model.set_apps(
+            (0..60)
+                .map(|index| {
+                    AppEntry::new(
+                        format!("app-{index}"),
+                        format!("应用 {index}"),
+                        AppSource::Registry,
+                    )
+                })
+                .collect(),
+        );
+        for width in [960.0, 1280.0, 1600.0] {
+            let mut icons = IconCache::default();
+            let (requests, _service) = mpsc::channel::<IconRequest>();
+            let mut actions = Vec::new();
+            let shapes = paint(
+                width,
+                700.0,
+                crate::state::settings::ThemeSetting::Dark,
+                |ui| {
+                    egui::Frame::new()
+                        .inner_margin(egui::Margin::symmetric(12, 10))
+                        .show(ui, |ui| {
+                            let mut hover = HoverSync::default();
+                            let mut options = default_options(&mut hover);
+                            options.inspector_open = true;
+                            show(
+                                ui,
+                                &model,
+                                &mut icons,
+                                &requests,
+                                None,
+                                false,
+                                options,
+                                &mut actions,
+                            );
+                        });
+                },
+            );
+            let painted = texts(&shapes);
+            assert!(
+                painted.iter().any(|(text, _)| text == "应用 0"),
+                "width {width}: first row missing"
+            );
+            assert!(
+                painted
+                    .iter()
+                    .all(|(_, rect)| rect.right() <= width + 1.0),
+                "width {width}: text overflows the window"
+            );
+        }
     }
 
     #[test]

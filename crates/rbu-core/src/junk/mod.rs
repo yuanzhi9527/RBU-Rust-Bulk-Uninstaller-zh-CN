@@ -83,6 +83,7 @@ impl JunkScanner {
             self.shortcuts.as_ref(),
             &self.paths,
             scannable,
+            remaining,
             &mut report.failures,
         ) {
             let app = &scannable[scanned.app_index];
@@ -101,9 +102,23 @@ impl JunkScanner {
         ));
         for scanned in registry_scanned {
             let app = &scannable[scanned.app_index];
-            let assessment = safety.assess_registry(app, &scanned.key, scanned.role);
-            let mut candidate =
-                registry_candidate(app, scanned.kind, scanned.key, scanned.target, assessment);
+            let mut assessment = safety.assess_registry(app, &scanned.key, scanned.role);
+            if let Some(cap) = scanned.cap {
+                if assessment.level > cap {
+                    assessment.level = cap;
+                    assessment
+                        .reasons
+                        .push("run-once entry may be post-uninstall cleanup".into());
+                }
+            }
+            let mut candidate = registry_candidate(
+                app,
+                scanned.kind,
+                scanned.key,
+                scanned.value,
+                scanned.target,
+                assessment,
+            );
             candidate.manual_only = scanned.kind.is_manual_only();
             merge(&mut candidates, candidate);
         }
@@ -160,12 +175,16 @@ fn registry_candidate(
     app: &AppEntry,
     kind: JunkKind,
     key: crate::ports::RegistryKey,
+    value: Option<String>,
     target: Option<PathBuf>,
     assessment: SafetyAssessment,
 ) -> JunkCandidate {
-    let display = key.path.clone();
+    let display = match &value {
+        Some(value) => format!("{}\\{value}", key.path),
+        None => key.path.clone(),
+    };
     let reference = CandidateRef::Registry(key.clone());
-    finalize(
+    let mut candidate = finalize(
         app,
         kind,
         None,
@@ -177,7 +196,12 @@ fn registry_candidate(
         kind.is_manual_only(),
         false,
         reference,
-    )
+    );
+    if let Some(value) = value {
+        candidate.id = stable_id("junk", &[kind.tag(), &candidate.id, &value.to_lowercase()]);
+        candidate.registry_value = Some(value);
+    }
+    candidate
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -201,6 +225,7 @@ fn finalize(
         kind,
         path,
         registry_key,
+        registry_value: None,
         target,
         display,
         size_bytes,
@@ -221,10 +246,15 @@ fn merge(candidates: &mut BTreeMap<String, JunkCandidate>, candidate: JunkCandid
         .as_ref()
         .map(|key| {
             format!(
-                "reg:{}:{:?}:{}",
+                "reg:{}:{:?}:{}:{}",
                 hive(key.hive),
                 key.view,
-                normalize_path_key(Path::new(&key.path))
+                normalize_path_key(Path::new(&key.path)),
+                candidate
+                    .registry_value
+                    .as_deref()
+                    .unwrap_or_default()
+                    .to_lowercase()
             )
         })
         .or_else(|| {

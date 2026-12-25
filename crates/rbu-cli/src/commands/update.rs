@@ -391,7 +391,7 @@ fn render(out: &UpdateOutput, json: bool) -> Result<(), CommandError> {
         text.push_str(&format!("  备注：   {}\n", output::cell(notes)));
     }
     if let Some(digest) = &out.sha256 {
-        text.push_str(&format!("  sha256：  {digest}\\n"));
+        text.push_str(&format!("  sha256：  {digest}\n"));
     }
     if !out.applied {
         text.push_str("\n应用命令：rbu update --apply\n");

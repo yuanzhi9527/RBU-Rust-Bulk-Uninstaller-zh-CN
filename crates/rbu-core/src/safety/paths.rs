@@ -189,6 +189,9 @@ impl PathProtection {
         if matches!(role, PathRole::Shortcut { .. }) {
             return self.shortcut_reason(candidate);
         }
+        if matches!(role, PathRole::PrefetchFile) {
+            return self.prefetch_reason(key, candidate);
+        }
 
         if key.starts_with(r"\\?\") || key.starts_with(r"\\.\") {
             return Some(
@@ -242,6 +245,24 @@ impl PathProtection {
             ));
         }
         None
+    }
+
+    /// Prefetch files live inside the Windows directory, which is otherwise
+    /// fully protected; only a `.pf` file directly inside `Prefetch` passes.
+    fn prefetch_reason(&self, key: &str, candidate: &Path) -> Option<String> {
+        let is_pf = candidate
+            .extension()
+            .and_then(|extension| extension.to_str())
+            .is_some_and(|extension| extension.eq_ignore_ascii_case("pf"));
+        let Some(windows) = &self.windows else {
+            return Some("prefetch candidate without a known Windows directory".into());
+        };
+        let parent = key.rsplit_once('\\').map(|(parent, _)| parent);
+        if is_pf && parent == Some(format!("{windows}\\prefetch").as_str()) {
+            None
+        } else {
+            Some("prefetch candidate is not a .pf file in the Prefetch folder".into())
+        }
     }
 
     fn shortcut_reason(&self, candidate: &Path) -> Option<String> {

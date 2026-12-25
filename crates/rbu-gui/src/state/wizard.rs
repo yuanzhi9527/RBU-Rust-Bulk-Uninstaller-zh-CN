@@ -1303,6 +1303,7 @@ pub fn sample_candidate(
         kind,
         path: None,
         registry_key: None,
+        registry_value: None,
         target: None,
         display: id.into(),
         size_bytes: None,

@@ -683,8 +683,12 @@ impl RbuApp {
         let tokens = *theme::tokens(root);
         let frame = egui::Frame::new()
             .fill(tokens.canvas)
+            // Left margin keeps the resize grab zone clear of the table
+            // scrollbar: the divider sits in the gutter between the central
+            // panel's right margin and this margin, so dragging the
+            // scrollbar never starts a panel resize.
             .inner_margin(egui::Margin {
-                left: 0,
+                left: 14,
                 right: 12,
                 top: 8,
                 bottom: 8,
@@ -763,8 +767,12 @@ impl RbuApp {
         let tokens = *theme::tokens(root);
         let frame = egui::Frame::new()
             .fill(tokens.canvas)
+            // Left margin keeps the resize grab zone clear of the table
+            // scrollbar: the divider sits in the gutter between the central
+            // panel's right margin and this margin, so dragging the
+            // scrollbar never starts a panel resize.
             .inner_margin(egui::Margin {
-                left: 0,
+                left: 14,
                 right: 12,
                 top: 8,
                 bottom: 8,

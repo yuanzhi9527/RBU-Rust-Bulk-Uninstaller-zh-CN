@@ -235,6 +235,10 @@ impl CleanupEngine {
                 (Some(key), _) if candidate.kind.is_registry() => {
                     let role = match candidate.kind {
                         JunkKind::UninstallRegistryKey => RegistryRole::UninstallKey,
+                        JunkKind::MsiInstallerKey => RegistryRole::MsiInstallerKey,
+                        JunkKind::ComRegistryKey => RegistryRole::ComKey,
+                        JunkKind::EventLogKey => RegistryRole::EventLogKey,
+                        kind if kind.is_registry_value() => RegistryRole::RegistryValue,
                         _ => RegistryRole::AppKey,
                     };
                     safety.assess_registry(app, key, role)
@@ -252,6 +256,14 @@ impl CleanupEngine {
                         PathRole::InstallDirectory
                     } else if candidate.kind == JunkKind::PublisherDirectory {
                         PathRole::PublisherDirectory
+                    } else if candidate.kind == JunkKind::PrefetchFile {
+                        PathRole::PrefetchFile
+                    } else if candidate.kind == JunkKind::UninstallerFile {
+                        PathRole::UninstallerFile
+                    } else if candidate.kind == JunkKind::WerReport
+                        || candidate.kind == JunkKind::ScheduledTask
+                    {
+                        PathRole::Other
                     } else {
                         PathRole::AppDataDirectory
                     };
@@ -307,6 +319,20 @@ impl CleanupEngine {
                 ));
                 continue;
             }
+            if candidate.kind.is_registry() {
+                if let Some(key) = &candidate.registry_key {
+                    if let Err(message) = crate::junk::registry::revalidate(
+                        self.registry.as_ref(),
+                        app,
+                        candidate.kind,
+                        key,
+                        candidate.registry_value.as_deref(),
+                    ) {
+                        report.results.push(skip(candidate, &message));
+                        continue;
+                    }
+                }
+            }
             selected.push(candidate.clone());
         }
 
@@ -323,10 +349,14 @@ impl CleanupEngine {
             return report;
         }
 
-        let registry_keys: Vec<RegistryKey> = selected
+        let mut registry_keys: Vec<RegistryKey> = selected
             .iter()
             .filter_map(|candidate| candidate.registry_key.clone())
             .collect();
+        registry_keys.sort_by(|a, b| {
+            (a.hive as u8, a.path.to_lowercase()).cmp(&(b.hive as u8, b.path.to_lowercase()))
+        });
+        registry_keys.dedup();
         if !registry_keys.is_empty() {
             let root = self.backup_root();
             let backup = root.as_deref().map(|root| {
@@ -377,12 +407,26 @@ impl CleanupEngine {
             let Some(key) = &candidate.registry_key else {
                 continue;
             };
-            report
-                .results
-                .push(match self.registry_writer.delete_tree(key) {
-                    Ok(()) => cleaned(candidate, "registry key deleted"),
-                    Err(error) => failed(candidate, error.to_string()),
-                });
+            let outcome = if candidate.kind.is_registry_value() {
+                match &candidate.registry_value {
+                    Some(name) => self
+                        .registry_writer
+                        .delete_value(key, name)
+                        .map(|()| "registry value deleted"),
+                    None => Err(crate::ports::RegistryError::new(
+                        -1,
+                        "candidate has no registry value name",
+                    )),
+                }
+            } else {
+                self.registry_writer
+                    .delete_tree(key)
+                    .map(|()| "registry key deleted")
+            };
+            report.results.push(match outcome {
+                Ok(message) => cleaned(candidate, message),
+                Err(error) => failed(candidate, error.to_string()),
+            });
         }
 
         let mut files: Vec<&JunkCandidate> = selected

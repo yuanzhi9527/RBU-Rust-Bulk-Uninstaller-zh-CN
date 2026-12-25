@@ -24,6 +24,10 @@ impl MockRegistry {
     fn insert(&self, key: RegistryKey) {
         self.entries.lock().unwrap().insert(key, Vec::new());
     }
+
+    fn insert_values(&self, key: RegistryKey, values: Vec<RegistryValue>) {
+        self.entries.lock().unwrap().insert(key, values);
+    }
 }
 
 impl RegistryReader for MockRegistry {
@@ -63,11 +67,20 @@ impl RegistryReader for MockRegistry {
 #[derive(Default)]
 struct TestRegistryWriter {
     deleted: Mutex<Vec<RegistryKey>>,
+    deleted_values: Mutex<Vec<(RegistryKey, String)>>,
 }
 
 impl RegistryWriter for TestRegistryWriter {
     fn delete_tree(&self, key: &RegistryKey) -> Result<(), RegistryError> {
         self.deleted.lock().unwrap().push(key.clone());
+        Ok(())
+    }
+
+    fn delete_value(&self, key: &RegistryKey, name: &str) -> Result<(), RegistryError> {
+        self.deleted_values
+            .lock()
+            .unwrap()
+            .push((key.clone(), name.to_string()));
         Ok(())
     }
 }
@@ -721,6 +734,7 @@ fn a_safety_blocked_candidate_is_never_scheduled_for_reboot() {
         kind: JunkKind::InstallDirectory,
         path: Some(program_files.clone()),
         registry_key: None,
+        registry_value: None,
         target: None,
         display: program_files.display().to_string(),
         size_bytes: None,
@@ -944,4 +958,62 @@ fn permanent_retry_runs_before_scheduling_for_reboot() {
             && result.message.contains("deleted permanently")));
     assert!(!cleaned.reboot_recommended());
     assert!(deleter.scheduled.lock().unwrap().is_empty());
+}
+
+#[test]
+fn startup_value_leftover_is_scanned_and_deleted_as_a_value() {
+    let (temp, paths, app, fs, registry, shortcuts, install) = fixture();
+    let run_key = RegistryKey::new(
+        RegistryHive::Hkcu,
+        RegistryView::Native64,
+        r"Software\Microsoft\Windows\CurrentVersion\Run",
+    );
+    registry.insert_values(
+        run_key.clone(),
+        vec![RegistryValue {
+            name: "AcmeEditor".into(),
+            kind: RegistryValueKind::String,
+            data: RegistryData::String(format!(
+                "\"{}\" /tray",
+                install.join("editor.exe").display()
+            )),
+        }],
+    );
+    let scanner = JunkScanner::new(fs.clone(), registry.clone(), shortcuts, paths.clone());
+    let report = scanner.scan(std::slice::from_ref(&app), &[]);
+    let candidate = report
+        .candidates
+        .iter()
+        .find(|candidate| candidate.kind == JunkKind::StartupRegistryValue)
+        .expect("startup value candidate")
+        .clone();
+    assert!(candidate.selected_by_default, "{candidate:?}");
+    assert_eq!(candidate.registry_value.as_deref(), Some("AcmeEditor"));
+
+    let writer = Arc::new(TestRegistryWriter::default());
+    let engine = CleanupEngine::new(
+        fs,
+        registry,
+        writer.clone(),
+        Arc::new(TestRemover::default()),
+        Arc::new(MemoryWriter::default()),
+        paths,
+        CleanupOptions {
+            backup_root: Some(temp.path().join("backup")),
+            ..CleanupOptions::default()
+        },
+    );
+    let cleaned = engine.run(&[candidate], std::slice::from_ref(&app), &[]);
+    assert!(
+        cleaned
+            .results
+            .iter()
+            .any(|result| result.status == CleanupStatus::Cleaned),
+        "{cleaned:?}"
+    );
+    assert_eq!(
+        writer.deleted_values.lock().unwrap().as_slice(),
+        &[(run_key, "AcmeEditor".to_string())]
+    );
+    assert!(writer.deleted.lock().unwrap().is_empty());
 }

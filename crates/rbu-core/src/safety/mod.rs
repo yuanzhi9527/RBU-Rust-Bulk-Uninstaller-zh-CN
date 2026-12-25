@@ -59,6 +59,11 @@ pub enum PathRole {
     PublisherDirectory,
     AppDataDirectory,
     Shortcut { target: Option<PathBuf> },
+    /// A `.pf` file directly inside the Windows Prefetch folder.
+    PrefetchFile,
+    /// The removed app's own uninstaller executable, outside its install
+    /// location.
+    UninstallerFile,
     Other,
 }
 
@@ -66,6 +71,22 @@ pub enum PathRole {
 pub enum RegistryRole {
     UninstallKey,
     AppKey,
+    /// An app key proven by a path value pointing inside the install
+    /// location rather than by its name.
+    AppKeyByPath,
+    /// One value under an allowlisted value-junk key (Run/RunOnce, firewall
+    /// rules, AppCompatFlags, Installer Folders, RegisteredApplications).
+    /// The cleanup engine re-reads the value and re-proves the connection
+    /// before deleting it.
+    RegistryValue,
+    /// An MSI Installer Products/Features/Patches key whose packed GUID
+    /// matches the removed product.
+    MsiInstallerKey,
+    /// A COM CLSID/TypeLib key whose server binary is inside the install
+    /// location.
+    ComKey,
+    /// An EventLog Application source key for the removed app.
+    EventLogKey,
     Other,
 }
 

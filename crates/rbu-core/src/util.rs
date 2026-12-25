@@ -227,6 +227,86 @@ pub fn is_publisher_name(name: &str, publisher: &str) -> bool {
                 .is_some_and(|rest| rest.starts_with(' ')))
 }
 
+/// Name key with separators removed, so "Acme Editor", "AcmeEditor" and
+/// "acme-editor" compare equal. Folder and registry-key names routinely drop
+/// the spaces the display name carries.
+pub fn compact_name_key(name: &str) -> String {
+    normalize_name_key(name)
+        .chars()
+        .filter(|character| character.is_alphanumeric())
+        .collect()
+}
+
+/// Whether two names match exactly or after separator removal. The compact
+/// form needs a length floor so short names cannot collide by accident.
+pub fn names_match(candidate: &str, variant: &str) -> bool {
+    if normalize_name_key(candidate) == normalize_name_key(variant) {
+        return true;
+    }
+    let compact = compact_name_key(candidate);
+    compact.len() >= 5 && compact == compact_name_key(variant)
+}
+
+/// Executable stems too generic to identify one application.
+const GENERIC_EXE_STEMS: &[&str] = &[
+    "setup", "install", "installer", "uninstall", "unins000", "unins001", "update", "updater",
+    "launcher", "helper", "service", "agent", "main", "app", "client", "start", "run", "boot",
+    "msiexec", "rundll32", "svchost",
+];
+
+/// File stem of an executable path, when it is specific enough to match on.
+pub fn specific_exe_stem(path: &Path) -> Option<String> {
+    let stem = path.file_stem()?.to_str()?;
+    let key = normalize_name_key(stem);
+    (key.len() >= 4 && !GENERIC_EXE_STEMS.contains(&key.as_str())).then_some(key)
+}
+
+/// Every name form a removed app's leftovers may carry: display-name
+/// variants, the publisher, the install-folder leaf and the main executable
+/// stem. Discovery and the safety engine share this list.
+pub fn app_name_variants_full(app: &crate::model::AppEntry) -> Vec<String> {
+    let mut variants = app_name_variants(&app.display_name);
+    if let Some(publisher) = &app.publisher {
+        let publisher = normalize_name_key(publisher);
+        if !publisher.is_empty() {
+            variants.push(publisher.clone());
+            variants.push(normalize_name_key(&format!(
+                "{} {}",
+                app.display_name, publisher
+            )));
+        }
+    }
+    if let Some(leaf) = app
+        .install_location
+        .as_deref()
+        .and_then(|path| path.file_name())
+        .and_then(|name| name.to_str())
+    {
+        let leaf = normalize_name_key(leaf);
+        if leaf.len() >= 4 {
+            variants.push(leaf);
+        }
+    }
+    for command in [
+        app.display_icon.as_deref(),
+        app.uninstall_string.as_deref(),
+        app.quiet_uninstall_string.as_deref(),
+    ]
+    .into_iter()
+    .flatten()
+    {
+        if let Some(exe) = exe_path_from_command(command) {
+            if let Some(stem) = specific_exe_stem(&exe) {
+                variants.push(stem);
+            }
+        }
+    }
+    variants.retain(|variant| !variant.is_empty());
+    variants.sort();
+    variants.dedup();
+    variants
+}
+
 /// Decode task-XML bytes: UTF-16 LE/BE with a BOM, otherwise UTF-8 (no BOM or
 /// with one). Task Scheduler writes UTF-16 LE, which is not valid UTF-8.
 pub fn decode_text(bytes: &[u8]) -> String {

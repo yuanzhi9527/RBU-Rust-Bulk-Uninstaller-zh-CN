@@ -228,6 +228,18 @@ fn delete_key_parent_access() -> REG_SAM_FLAGS {
 }
 
 impl RegistryWriter for Win32RegistryWriter {
+    fn delete_value(&self, key: &RegistryKey, name: &str) -> Result<(), RegistryError> {
+        let target = open_key_with_access(key, KEY_SET_VALUE)?;
+        let name_wide = to_wide(name);
+        // SAFETY: `target` is an open key handle carrying KEY_SET_VALUE and
+        // `name_wide` is null-terminated for the call.
+        let result = unsafe { RegDeleteValueW(target.0, PCWSTR(name_wide.as_ptr())) };
+        if result != ERROR_SUCCESS {
+            return Err(registry_error(result));
+        }
+        Ok(())
+    }
+
     fn delete_tree(&self, key: &RegistryKey) -> Result<(), RegistryError> {
         let (parent_path, leaf) = split_key_path(&key.path)
             .ok_or_else(|| RegistryError::new(-1, "refusing to delete a registry hive root"))?;

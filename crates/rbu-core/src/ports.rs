@@ -113,6 +113,14 @@ pub trait RegistryReader: Send + Sync {
 /// Destructive registry access. Only the cleanup engine may call this.
 pub trait RegistryWriter: Send + Sync {
     fn delete_tree(&self, key: &RegistryKey) -> Result<(), RegistryError>;
+
+    /// Delete one value from a key, leaving the key and its other values.
+    fn delete_value(&self, _key: &RegistryKey, _name: &str) -> Result<(), RegistryError> {
+        Err(RegistryError::new(
+            -1,
+            "registry value deletion is not supported by this writer",
+        ))
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Error)]

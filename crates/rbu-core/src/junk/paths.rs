@@ -9,8 +9,9 @@ use crate::paths::SystemPaths;
 use crate::ports::{FileSystem, ShortcutResolver};
 use crate::safety::PathRole;
 use crate::util::{
-    app_name_variants, decode_text, decode_xml_entities, exe_path_from_command, expand_env_vars,
-    normalize_name_key, normalize_path_key, path_is_within,
+    app_name_variants, app_name_variants_full, decode_text, decode_xml_entities,
+    exe_path_from_command, expand_env_vars, names_match, normalize_name_key, normalize_path_key,
+    path_is_within,
 };
 
 pub(super) struct ScannedPath {
@@ -26,6 +27,7 @@ pub(super) fn collect(
     shortcuts: &dyn ShortcutResolver,
     paths: &SystemPaths,
     apps: &[AppEntry],
+    remaining: &[AppEntry],
     failures: &mut Vec<JunkFailure>,
 ) -> Vec<ScannedPath> {
     // Enumerate the shared system locations once, then match every removed app
@@ -34,11 +36,7 @@ pub(super) fn collect(
     // O(apps x system) in both I/O and COM calls.
     let appdata = AppDataSnapshot::capture(fs, paths);
     let shortcuts = ShortcutSnapshot::capture(fs, shortcuts, paths);
-    let tasks = if apps.iter().any(|app| app.install_location.is_some()) {
-        TaskSnapshot::capture(fs, paths)
-    } else {
-        TaskSnapshot::default()
-    };
+    let tasks = TaskSnapshot::capture(fs, paths);
     let mut appdata_children: HashMap<PathBuf, Vec<(PathBuf, String)>> = HashMap::new();
 
     let mut found = Vec::new();
@@ -69,10 +67,242 @@ pub(super) fn collect(
             }
         }
         collect_appdata(&appdata, app, app_index, &mut appdata_children, &mut found);
+        collect_program_dirs(fs, paths, app, app_index, remaining, &mut found);
         collect_shortcuts(&shortcuts, app, app_index, failures, &mut found);
         collect_tasks(&tasks, app, app_index, &mut found);
+        collect_wer(fs, paths, app, app_index, &mut found);
+        collect_prefetch(fs, paths, app, app_index, &mut found);
+        collect_uninstaller_file(fs, app, app_index, remaining, &mut found);
     }
     found
+}
+
+/// Executable file names belonging to the app: the recorded icon and
+/// uninstaller plus executables still present in the install location.
+fn app_exe_names(fs: &dyn FileSystem, app: &AppEntry) -> Vec<String> {
+    let mut names = Vec::new();
+    for command in [
+        app.display_icon.as_deref(),
+        app.uninstall_string.as_deref(),
+        app.quiet_uninstall_string.as_deref(),
+    ]
+    .into_iter()
+    .flatten()
+    {
+        if let Some(exe) = exe_path_from_command(command) {
+            if let Some(name) = exe.file_name().and_then(|name| name.to_str()) {
+                names.push(name.to_ascii_lowercase());
+            }
+        }
+    }
+    if let Some(install) = &app.install_location {
+        if let Ok(entries) = fs.read_dir(install) {
+            for entry in entries {
+                if entry.is_dir {
+                    continue;
+                }
+                if let Some(name) = entry.path.file_name().and_then(|name| name.to_str()) {
+                    if name.to_ascii_lowercase().ends_with(".exe") {
+                        names.push(name.to_ascii_lowercase());
+                    }
+                }
+            }
+        }
+    }
+    names.sort();
+    names.dedup();
+    names
+}
+
+/// Leftover folders under Program Files matching the app by name, when the
+/// recorded install location is elsewhere or already gone.
+fn collect_program_dirs(
+    fs: &dyn FileSystem,
+    paths: &SystemPaths,
+    app: &AppEntry,
+    app_index: usize,
+    remaining: &[AppEntry],
+    found: &mut Vec<ScannedPath>,
+) {
+    let variants = app_name_variants_full(app);
+    let publisher = app.publisher.as_deref().map(normalize_name_key);
+    let install_key = app.install_location.as_deref().map(normalize_path_key);
+    for root in [&paths.program_files, &paths.program_files_x86]
+        .into_iter()
+        .flatten()
+    {
+        for (path, leaf_key) in child_dirs(fs, root) {
+            let mut candidates = Vec::new();
+            if variants.iter().any(|variant| names_match(&leaf_key, variant))
+                && publisher.as_deref() != Some(leaf_key.as_str())
+            {
+                candidates.push(path.clone());
+            }
+            if publisher.as_deref() == Some(leaf_key.as_str()) {
+                for (child_path, child_key) in child_dirs(fs, &path) {
+                    if variants.iter().any(|variant| names_match(&child_key, variant)) {
+                        candidates.push(child_path);
+                    }
+                }
+            }
+            for candidate in candidates {
+                let key = normalize_path_key(&candidate);
+                if install_key.as_deref() == Some(key.as_str()) {
+                    continue;
+                }
+                // Another installed app living inside keeps the folder.
+                let still_used = remaining.iter().any(|other| {
+                    other.install_location.as_deref().is_some_and(|install| {
+                        path_is_within(&normalize_path_key(install), &key)
+                    })
+                });
+                if still_used {
+                    continue;
+                }
+                found.push(ScannedPath {
+                    app_index,
+                    path: candidate,
+                    kind: JunkKind::ProgramDirectory,
+                    role: PathRole::AppDataDirectory,
+                    target: None,
+                });
+            }
+        }
+    }
+}
+
+/// Windows Error Reporting report folders named after the app's executables.
+fn collect_wer(
+    fs: &dyn FileSystem,
+    paths: &SystemPaths,
+    app: &AppEntry,
+    app_index: usize,
+    found: &mut Vec<ScannedPath>,
+) {
+    let exe_names = app_exe_names(fs, app);
+    if exe_names.is_empty() {
+        return;
+    }
+    let mut roots = Vec::new();
+    for base in [&paths.program_data, &paths.local_appdata]
+        .into_iter()
+        .flatten()
+    {
+        for leaf in ["ReportArchive", "ReportQueue"] {
+            roots.push(base.join("Microsoft").join("Windows").join("WER").join(leaf));
+        }
+    }
+    for root in roots {
+        for (path, leaf_key) in child_dirs(fs, &root) {
+            // Report folders look like AppCrash_<exe>_<hash>_<...>.
+            let Some(rest) = leaf_key.strip_prefix("appcrash_") else {
+                continue;
+            };
+            if exe_names.iter().any(|exe| rest.starts_with(exe.as_str())) {
+                found.push(ScannedPath {
+                    app_index,
+                    path,
+                    kind: JunkKind::WerReport,
+                    role: PathRole::Other,
+                    target: None,
+                });
+            }
+        }
+    }
+}
+
+/// Prefetch files for the app's executables. Questionable by role: the
+/// match is by executable file name only.
+fn collect_prefetch(
+    fs: &dyn FileSystem,
+    paths: &SystemPaths,
+    app: &AppEntry,
+    app_index: usize,
+    found: &mut Vec<ScannedPath>,
+) {
+    let Some(windows) = &paths.windows_dir else {
+        return;
+    };
+    let exe_names = app_exe_names(fs, app);
+    if exe_names.is_empty() {
+        return;
+    }
+    let root = windows.join("Prefetch");
+    let Ok(entries) = fs.read_dir(&root) else {
+        return;
+    };
+    for entry in entries {
+        if entry.is_dir {
+            continue;
+        }
+        let Some(name) = entry.path.file_name().and_then(|name| name.to_str()) else {
+            continue;
+        };
+        let lower = name.to_ascii_lowercase();
+        let Some(stem) = lower.strip_suffix(".pf") else {
+            continue;
+        };
+        // Prefetch names are <EXE NAME>-<hash>.pf.
+        let Some((exe, _hash)) = stem.rsplit_once('-') else {
+            continue;
+        };
+        if exe_names.iter().any(|known| known == exe) {
+            found.push(ScannedPath {
+                app_index,
+                path: entry.path.clone(),
+                kind: JunkKind::PrefetchFile,
+                role: PathRole::PrefetchFile,
+                target: None,
+            });
+        }
+    }
+}
+
+/// The uninstaller executable itself when it lives outside the install
+/// location (and is not shared with a remaining app).
+fn collect_uninstaller_file(
+    fs: &dyn FileSystem,
+    app: &AppEntry,
+    app_index: usize,
+    remaining: &[AppEntry],
+    found: &mut Vec<ScannedPath>,
+) {
+    let Some(command) = app.uninstaller_command() else {
+        return;
+    };
+    let Some(exe) = exe_path_from_command(command) else {
+        return;
+    };
+    let name = exe
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or_default()
+        .to_ascii_lowercase();
+    if name == "msiexec.exe" || !fs.exists(&exe) || fs.is_dir(&exe) {
+        return;
+    }
+    if app.install_location.as_deref().is_some_and(|install| {
+        path_is_within(&normalize_path_key(&exe), &normalize_path_key(install))
+    }) {
+        return;
+    }
+    let exe_key = normalize_path_key(&exe);
+    let shared = remaining.iter().any(|other| {
+        other
+            .uninstaller_command()
+            .and_then(exe_path_from_command)
+            .is_some_and(|other_exe| normalize_path_key(&other_exe) == exe_key)
+    });
+    if shared {
+        return;
+    }
+    found.push(ScannedPath {
+        app_index,
+        path: exe,
+        kind: JunkKind::UninstallerFile,
+        role: PathRole::UninstallerFile,
+        target: None,
+    });
 }
 
 /// Directory children of one AppData root, captured once per batch scan.
@@ -100,6 +330,18 @@ impl<'a> AppDataSnapshot<'a> {
                 .local_appdata
                 .as_ref()
                 .map(|root| root.join("Programs")),
+        )
+        .chain(
+            paths
+                .local_appdata
+                .as_ref()
+                .and_then(|root| root.parent().map(|parent| parent.join("LocalLow"))),
+        )
+        .chain(
+            paths
+                .local_appdata
+                .as_ref()
+                .map(|root| root.join("VirtualStore")),
         )
         .collect();
         let roots = roots
@@ -141,7 +383,7 @@ fn collect_appdata(
 
     for root in &snapshot.roots {
         for (path, leaf_key) in &root.dirs {
-            if variants.contains(leaf_key) && display_variants.contains(leaf_key) {
+            if name_matches_any(leaf_key, &variants) && name_matches_any(leaf_key, &display_variants) {
                 found.push(ScannedPath {
                     app_index,
                     path: path.clone(),
@@ -175,7 +417,7 @@ fn collect_appdata(
                     continue;
                 }
                 for (child_path, child_key) in children.iter() {
-                    if variants.contains(child_key) {
+                    if name_matches_any(child_key, &variants) {
                         found.push(ScannedPath {
                             app_index,
                             path: child_path.clone(),
@@ -187,7 +429,7 @@ fn collect_appdata(
                 }
                 continue;
             }
-            if variants.contains(leaf_key) {
+            if name_matches_any(leaf_key, &variants) {
                 found.push(ScannedPath {
                     app_index,
                     path: path.clone(),
@@ -195,6 +437,24 @@ fn collect_appdata(
                     role: PathRole::AppDataDirectory,
                     target: None,
                 });
+                continue;
+            }
+            // Second level: <root>\<anything>\<app> folders whose parent is
+            // not the publisher (suite folders, vendor abbreviations).
+            // Display-name variants only, never the bare publisher.
+            let grandchildren = publisher_children
+                .entry(path.clone())
+                .or_insert_with(|| child_dirs(snapshot.fs, path));
+            for (child_path, child_key) in grandchildren.iter() {
+                if name_matches_any(child_key, &display_variants) {
+                    found.push(ScannedPath {
+                        app_index,
+                        path: child_path.clone(),
+                        kind: JunkKind::AppDataDirectory,
+                        role: PathRole::AppDataDirectory,
+                        target: None,
+                    });
+                }
             }
         }
     }
@@ -263,7 +523,7 @@ fn collect_shortcuts(
         let target = match &link.target {
             Ok(target) => Some(target.clone()),
             Err(message) => {
-                if variants.contains(&link.leaf_key) {
+                if name_matches_any(&link.leaf_key, &variants) {
                     failures.push(JunkFailure {
                         label: link.path.display().to_string(),
                         message: message.clone(),
@@ -275,7 +535,7 @@ fn collect_shortcuts(
         let target_inside = target
             .as_deref()
             .is_some_and(|target| target_belongs_to(target, app));
-        if target_inside || variants.contains(&link.leaf_key) {
+        if target_inside || name_matches_any(&link.leaf_key, &variants) {
             found.push(ScannedPath {
                 app_index,
                 path: link.path.clone(),
@@ -362,12 +622,22 @@ fn collect_tasks(
     app_index: usize,
     found: &mut Vec<ScannedPath>,
 ) {
-    let Some(install) = &app.install_location else {
-        return;
-    };
-    let install_key = normalize_path_key(install);
+    let install_key = app
+        .install_location
+        .as_deref()
+        .map(normalize_path_key)
+        .unwrap_or_default();
+    let variants = app_name_variants_full(app);
     for task in &snapshot.files {
-        if path_is_within(&task.target_key, &install_key) {
+        let task_name = task
+            .path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .map(normalize_name_key)
+            .unwrap_or_default();
+        if (!install_key.is_empty() && path_is_within(&task.target_key, &install_key))
+            || name_matches_any(&task_name, &variants)
+        {
             found.push(ScannedPath {
                 app_index,
                 path: task.path.clone(),
@@ -420,21 +690,11 @@ fn xml_tag(text: &str, tag: &str) -> Option<String> {
 }
 
 pub(super) fn name_variants(app: &AppEntry) -> Vec<String> {
-    let mut variants = app_name_variants(&app.display_name);
-    if let Some(publisher) = &app.publisher {
-        let publisher = normalize_name_key(publisher);
-        if !publisher.is_empty() {
-            variants.push(publisher.clone());
-            variants.push(normalize_name_key(&format!(
-                "{} {}",
-                app.display_name, publisher
-            )));
-        }
-    }
-    variants.retain(|variant| !variant.is_empty());
-    variants.sort();
-    variants.dedup();
-    variants
+    app_name_variants_full(app)
+}
+
+fn name_matches_any(name: &str, variants: &[String]) -> bool {
+    variants.iter().any(|variant| names_match(name, variant))
 }
 
 fn target_belongs_to(target: &Path, app: &AppEntry) -> bool {
@@ -697,7 +957,7 @@ mod tests {
                 b"y",
             );
         let apps = vec![acme, other];
-        let found = collect(&fs, &NoShortcuts, &paths, &apps, &mut Vec::new());
+        let found = collect(&fs, &NoShortcuts, &paths, &apps, &[], &mut Vec::new());
 
         let for_app = |index: usize| {
             found
@@ -721,7 +981,7 @@ mod tests {
         let apps = vec![app(), app()];
         let mut failures = Vec::new();
 
-        let found = collect(&fs, &shortcut, &paths, &apps, &mut failures);
+        let found = collect(&fs, &shortcut, &paths, &apps, &[], &mut failures);
 
         assert_eq!(
             shortcut.calls(),
@@ -803,5 +1063,69 @@ mod tests {
             "`&amp;` must decode to `&` for path matching"
         );
         assert_eq!(found[0].target.as_deref(), Some(exe.as_path()));
+    }
+    #[test]
+    fn compact_and_locallow_appdata_are_found() {
+        let temp = tempfile::TempDir::new().unwrap();
+        let paths = SystemPaths::for_test(temp.path());
+        let app = app();
+        let compact = paths.appdata.clone().unwrap().join("AcmeEditor");
+        let locallow = paths
+            .local_appdata
+            .as_ref()
+            .unwrap()
+            .parent()
+            .unwrap()
+            .join("LocalLow")
+            .join("Acme Editor");
+        let nested = paths
+            .appdata
+            .clone()
+            .unwrap()
+            .join("Suite")
+            .join("Acme Editor");
+        let fs = InMemoryFileSystem::new()
+            .with_file(compact.join("config.json"), b"{}")
+            .with_file(locallow.join("save.dat"), b"x")
+            .with_file(nested.join("cache.bin"), b"x");
+        let snapshot = AppDataSnapshot::capture(&fs, &paths);
+        let mut children = HashMap::new();
+        let mut found = Vec::new();
+        collect_appdata(&snapshot, &app, 0, &mut children, &mut found);
+        let found_paths: Vec<_> = found.iter().map(|item| item.path.clone()).collect();
+        assert!(found_paths.contains(&compact), "{found_paths:?}");
+        assert!(found_paths.contains(&locallow), "{found_paths:?}");
+        assert!(found_paths.contains(&nested), "{found_paths:?}");
+    }
+
+    #[test]
+    fn wer_and_prefetch_match_app_executables() {
+        let temp = tempfile::TempDir::new().unwrap();
+        let paths = SystemPaths::for_test(temp.path());
+        let install = paths.program_files.clone().unwrap().join("Acme Editor");
+        let mut app = app();
+        app.install_location = Some(install.clone());
+        app.display_icon = Some(install.join("acme.exe").display().to_string());
+        let wer = paths
+            .program_data
+            .clone()
+            .unwrap()
+            .join("Microsoft").join("Windows").join("WER").join("ReportArchive")
+            .join("AppCrash_acme.exe_1234");
+        let prefetch = paths
+            .windows_dir
+            .clone()
+            .unwrap()
+            .join("Prefetch")
+            .join("ACME.EXE-1234ABCD.pf");
+        let fs = InMemoryFileSystem::new()
+            .with_file(install.join("acme.exe"), b"exe")
+            .with_file(wer.join("Report.wer"), b"x")
+            .with_file(prefetch.clone(), b"x");
+        let mut found = Vec::new();
+        collect_wer(&fs, &paths, &app, 0, &mut found);
+        collect_prefetch(&fs, &paths, &app, 0, &mut found);
+        assert!(found.iter().any(|item| item.path == wer));
+        assert!(found.iter().any(|item| item.path == prefetch));
     }
 }
