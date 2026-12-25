@@ -125,7 +125,7 @@ pub fn show(
             ui.add_space(6.0);
             ui.label(
                 RichText::new(
-                    "删除该键之前，会将带时间戳的 .reg 备份写入 %LOCALAPPDATA%\\\\rbu\\\\backups\\\\。",
+                    "删除该键之前，会将带时间戳的 .reg 备份写入 %LOCALAPPDATA%\\rbu\\backups\\。",
                 )
                 .size(11.5)
                 .color(tokens.text_muted),

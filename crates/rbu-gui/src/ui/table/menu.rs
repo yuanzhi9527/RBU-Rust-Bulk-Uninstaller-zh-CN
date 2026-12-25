@@ -346,7 +346,7 @@ fn copy_summary(app: &AppEntry, location: Option<&str>) -> String {
             .to_owned()
     };
     format!(
-        "名称：{}\\n发布者：{}\\n版本：{}\\n来源：{}\\n位置：{}\\n卸载：{}",
+        "名称：{}\n发布者：{}\n版本：{}\n来源：{}\n位置：{}\n卸载：{}",
         app.display_name,
         or_dash(app.publisher.as_deref()),
         or_dash(app.version.as_deref()),

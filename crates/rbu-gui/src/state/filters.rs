@@ -74,7 +74,7 @@ impl AppFilterChip {
                     .unwrap_or("未知");
                 format!("来源：{label}")
             }
-            Self::Drive(drive) => format!("驱动器：{drive}:\\\\"),
+            Self::Drive(drive) => format!("驱动器：{drive}:\\"),
             Self::Tag(tag) => format!("标签：{}", tag.label()),
         }
     }

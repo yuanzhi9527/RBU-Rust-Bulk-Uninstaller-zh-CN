@@ -363,7 +363,7 @@ fn print_up_to_date(current: Version, json: bool) -> Result<(), CommandError> {
             true,
         );
     }
-    output::print_text(&format!("rbu {current} 已是最新版本\\n"))
+    output::print_text(&format!("rbu {current} 已是最新版本\n"))
 }
 
 fn render(out: &UpdateOutput, json: bool) -> Result<(), CommandError> {
@@ -376,24 +376,24 @@ fn render(out: &UpdateOutput, json: bool) -> Result<(), CommandError> {
         out.latest.as_deref().unwrap_or("?")
     );
     if let Some(url) = &out.url {
-        text.push_str(&format!("  发布： {url}\\n"));
+        text.push_str(&format!("  发布： {url}\n"));
     }
     if let Some(asset) = &out.asset {
         text.push_str(&format!(
-            "  资源：   {asset} ({}, {}, {})\\n",
+            "  资源：   {asset} ({}, {}, {})\n",
             out.kind.unwrap_or("?"),
             out.arch.unwrap_or("?"),
             out.scope.unwrap_or("?")
         ));
     }
     if let Some(notes) = out.notes.as_deref().filter(|notes| !notes.is_empty()) {
-        text.push_str(&format!("  备注：   {}\\n", output::cell(notes)));
+        text.push_str(&format!("  备注：   {}\n", output::cell(notes)));
     }
     if let Some(digest) = &out.sha256 {
         text.push_str(&format!("  sha256：  {digest}\\n"));
     }
     if !out.applied {
-        text.push_str("\\n应用命令：rbu update --apply\\n");
+        text.push_str("\n应用命令：rbu update --apply\n");
     }
     output::print_text(&text)
 }

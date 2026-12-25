@@ -305,7 +305,7 @@ fn default_export_path(format: ExportFormat, default_dir: Option<&Path>) -> Path
 /// resolved known-folder path replaces this as soon as it lands.
 fn fallback_directory() -> PathBuf {
     match std::env::var_os("USERPROFILE") {
-        Some(home) if !home.is_empty() => PathBuf::from(home).join("桌面"),
+        Some(home) if !home.is_empty() => PathBuf::from(home).join("Desktop"),
         _ => PathBuf::from("."),
     }
 }

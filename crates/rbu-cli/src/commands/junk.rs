@@ -44,7 +44,7 @@ pub fn run(args: ScanJunkArgs, context: &Context) -> Result<ExitStatus, CommandE
         return output::print_json(&report, true).map(|()| ExitStatus::Success);
     }
 
-    let mut text = String::from("置信度\\t类型\\t显示\\t目标\\t大小\\n");
+    let mut text = String::from("置信度\t类型\t显示\t目标\t大小\n");
     for candidate in &report.candidates {
         let target = candidate
             .path
@@ -73,6 +73,6 @@ pub fn run(args: ScanJunkArgs, context: &Context) -> Result<ExitStatus, CommandE
     for failure in &report.failures {
         eprintln!("warning: {}: {}", failure.label, failure.message);
     }
-    text.push_str(&format!("\\n{} 个候选项\\n", report.candidates.len()));
+    text.push_str(&format!("\n{} 个候选项\n", report.candidates.len()));
     output::print_text(&text).map(|()| ExitStatus::Success)
 }

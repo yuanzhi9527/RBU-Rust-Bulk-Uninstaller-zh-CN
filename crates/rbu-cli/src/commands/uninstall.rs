@@ -728,7 +728,7 @@ fn render_text_summary(
         text.push_str("\nQUIRK\tAPP_ID\tID\tLABEL\tNOTE\n");
         for quirk in quirks {
             text.push_str(&format!(
-                "特殊规则\\t{}\\t{}\\t{}\\t{}\\n",
+                "特殊规则\t{}\t{}\t{}\t{}\n",
                 output::cell(&quirk.app_id),
                 output::cell(&quirk.info.id),
                 output::cell(&quirk.info.label),
@@ -749,12 +749,12 @@ fn render_text_summary(
         }
         if cleanup.reboot_recommended() {
             text.push_str(&format!(
-                "\\n{} 项已安排为重启时删除；请重启 Windows 以完成删除（RBU 不会自动重启）\\n",
+                "\n{} 项已安排为重启时删除；请重启 Windows 以完成删除（RBU 不会自动重启）\n",
                 cleanup.scheduled_on_reboot()
             ));
         }
         if let Some(directory) = &cleanup.backup_directory {
-            text.push_str(&format!("\\n注册表备份：{}\\n", directory.display()));
+            text.push_str(&format!("\n注册表备份：{}\n", directory.display()));
         }
     }
     text

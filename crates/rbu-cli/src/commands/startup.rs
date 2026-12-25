@@ -31,7 +31,7 @@ fn list(args: StartupListArgs, context: &Context) -> Result<ExitStatus, CommandE
         return output::print_json(&listing, true).map(|()| ExitStatus::Success);
     }
 
-    let mut text = String::from("已启用\\t来源\\t范围\\t名称\\tID\\t命令\\t位置\\n");
+    let mut text = String::from("已启用\t来源\t范围\t名称\tID\t命令\t位置\n");
     for entry in &listing.entries {
         text.push_str(&format!(
             "{}\t{}\t{}\t{}\t{}\t{}\t{}\n",
@@ -48,7 +48,7 @@ fn list(args: StartupListArgs, context: &Context) -> Result<ExitStatus, CommandE
         eprintln!("warning: {}: {}", failure.source.label(), failure.message);
     }
     text.push_str(&format!(
-        "\\n{} 个启动项{}\\n",
+        "\n{} 个启动项{}\n",
         listing.entries.len(),
         if listing.entries.len() == 1 {
             "y"

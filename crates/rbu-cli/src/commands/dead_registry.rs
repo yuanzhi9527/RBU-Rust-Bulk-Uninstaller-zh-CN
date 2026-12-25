@@ -146,7 +146,7 @@ fn render(output: &DeadRegistryOutput, json: bool) -> Result<(), CommandError> {
     if output.dry_run || output.removals.is_empty() {
         for entry in &output.entries {
             text.push_str(&format!(
-                "已计划\\t{}\\t{}\\t-\\t{}\\n",
+                "已计划\t{}\t{}\t-\t{}\n",
                 output::cell(&entry.display_name),
                 output::cell(&entry.key_path),
                 if entry.requires_elevation {
@@ -178,10 +178,10 @@ fn render(output: &DeadRegistryOutput, json: bool) -> Result<(), CommandError> {
     }
 
     if output.entries.is_empty() {
-        text.push_str("\\n未发现失效的注册表项\\n");
+        text.push_str("\n未发现失效的注册表项\n");
     } else if output.dry_run {
         text.push_str(&format!(
-            "\\n{} 个失效注册表项；未删除任何内容（试运行）\\n",
+            "\n{} 个失效注册表项；未删除任何内容（试运行）\n",
             output.entries.len()
         ));
     } else {
@@ -191,13 +191,13 @@ fn render(output: &DeadRegistryOutput, json: bool) -> Result<(), CommandError> {
             .filter(|removal| removal.error.is_some())
             .count();
         text.push_str(&format!(
-            "\\n已删除 {} 个，失败 {} 个\\n",
+            "\n已删除 {} 个，失败 {} 个\n",
             output.removals.len() - failed,
             failed
         ));
     }
     if let Some(directory) = &output.backup_directory {
-        text.push_str(&format!("注册表备份：{}\\n", directory.display()));
+        text.push_str(&format!("注册表备份：{}\n", directory.display()));
     }
     output::print_text(&text)
 }

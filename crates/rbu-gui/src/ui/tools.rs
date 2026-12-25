@@ -161,7 +161,7 @@ pub fn menu(
             let cleanup = ui
                 .add_enabled(
                     cleanup_enabled,
-                    menu_item("清理 \\\"Program Files\\\" 文件夹…"),
+                    menu_item("清理 \"Program Files\" 文件夹…"),
                 )
                 .on_disabled_hover_text(if wizard_open {
                     "请先关闭卸载向导"
@@ -363,7 +363,7 @@ pub fn show(
         let keys = modal::show_with_keys(
             ctx,
             Id::new("rbu-program-files-modal"),
-            "清理 \\\"Program Files\\\" 文件夹",
+            "清理 \"Program Files\" 文件夹",
             640.0,
             false,
             true,

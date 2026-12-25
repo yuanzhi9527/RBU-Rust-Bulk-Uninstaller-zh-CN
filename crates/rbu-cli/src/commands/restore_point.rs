@@ -33,7 +33,7 @@ pub fn run(args: RestorePointArgs, context: &Context) -> Result<ExitStatus, Comm
             true,
         )?;
     } else {
-        output::print_text(&format!("已创建还原点：\\\"{description}\\\"\\n"))?;
+        output::print_text(&format!("已创建还原点：\"{description}\"\n"))?;
     }
     Ok(ExitStatus::Success)
 }

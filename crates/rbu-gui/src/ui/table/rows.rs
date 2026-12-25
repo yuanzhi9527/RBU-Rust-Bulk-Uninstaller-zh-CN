@@ -701,16 +701,16 @@ fn name_cell(ui: &mut Ui, app: &AppEntry, model: &AppListModel) {
             None => tooltip.push_str(&app.id),
         }
         if app.is_orphaned {
-            tooltip.push_str("\\n无已注册的安装位置");
+            tooltip.push_str("\n无已注册的安装位置");
         }
         if app.is_system_component {
-            tooltip.push_str("\\n系统组件");
+            tooltip.push_str("\n系统组件");
         }
         if model.is_protected(&app.id) {
-            tooltip.push_str("\\n受保护，不参与批量卸载");
+            tooltip.push_str("\n受保护，不参与批量卸载");
         }
         if app.source == AppSource::AppX {
-            tooltip.push_str("\\n商店应用");
+            tooltip.push_str("\n商店应用");
         }
         tooltip.push_str(&format!(
             "\n{}\n{}",
@@ -718,7 +718,7 @@ fn name_cell(ui: &mut Ui, app: &AppEntry, model: &AppListModel) {
             architecture_label(app.architecture)
         ));
         if let Some(note) = model.note_for(app) {
-            tooltip.push_str("\\n注意: ");
+            tooltip.push_str("\n注意: ");
             tooltip.push_str(note);
         }
         ui.add(egui::Label::new(tooltip));

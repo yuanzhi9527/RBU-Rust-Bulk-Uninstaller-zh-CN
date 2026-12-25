@@ -138,7 +138,7 @@ pub fn show(
                     );
                     ui.add_space(6.0);
                     let summary = format!(
-                        "静默模式：{}\\n还原点：{}\\n树状图：{}\\n经典行底色：{}",
+                        "静默模式：{}\n还原点：{}\n树状图：{}\n经典行底色：{}",
                         if *quiet { "on" } else { "off" },
                         if *restore_point { "on" } else { "off" },
                         if *show_treemap { "shown" } else { "hidden" },

@@ -57,7 +57,7 @@ pub fn run(args: ListArgs, context: &Context) -> Result<ExitStatus, CommandError
         .map(|()| ExitStatus::Success);
     }
 
-    let mut text = String::from("ID\\t名称\\t版本\\t来源\\t安装程序\\t大小\\n");
+    let mut text = String::from("ID\t名称\t版本\t来源\t安装程序\t大小\n");
     for app in &apps {
         text.push_str(&format!(
             "{}\t{}\t{}\t{}\t{}\t{}\n",
@@ -72,7 +72,7 @@ pub fn run(args: ListArgs, context: &Context) -> Result<ExitStatus, CommandError
         ));
     }
     text.push_str(&format!(
-        "\\n{} 个应用，{} 个提供程序失败\\n",
+        "\n{} 个应用，{} 个提供程序失败\n",
         apps.len(),
         report.failures.len()
     ));

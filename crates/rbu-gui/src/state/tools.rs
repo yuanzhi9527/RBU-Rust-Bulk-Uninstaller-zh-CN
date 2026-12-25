@@ -145,7 +145,7 @@ impl RestorePointState {
         self.busy = false;
         self.result = Some(result.map(|()| {
             format!(
-                "还原点 \\\"{}\\\" 创建成功。",
+                "还原点 \"{}\" 创建成功。",
                 self.description
             )
         }));

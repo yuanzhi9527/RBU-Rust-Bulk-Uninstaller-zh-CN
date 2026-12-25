@@ -150,7 +150,7 @@ fn render(
         return output::print_json(output, true);
     }
 
-    let mut text = String::from("置信度\\t为空\\t大小\\t路径\\n");
+    let mut text = String::from("置信度\t为空\t大小\t路径\n");
     let mut shown = 0usize;
     for candidate in &output.report.candidates {
         if candidate.confidence < args.min_confidence {
@@ -166,21 +166,21 @@ fn render(
         ));
     }
     text.push_str(&format!(
-        "\\n显示 {shown} 个候选项（已扫描 {} 个），{} 个失败\\n",
+        "\n显示 {shown} 个候选项（已扫描 {} 个），{} 个失败\n",
         output.report.candidates.len(),
         output.report.failures.len()
     ));
 
     if output.remove || output.dry_run {
         text.push_str(&format!(
-            "\\n{} 个目标，{} 模式{}\\n",
+            "\n{} 个目标，{} 模式{}\n",
             output.targets.len(),
             output.delete_mode,
             if output.dry_run { "（试运行）" } else { "" },
         ));
         if output.dry_run {
             for path in &output.targets {
-                text.push_str(&format!("将移除\\t{}\\n", path.display()));
+                text.push_str(&format!("将移除\t{}\n", path.display()));
             }
         } else {
             for deletion in deletions {

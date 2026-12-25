@@ -460,7 +460,7 @@ impl AppStartupLinks {
                 if entry.enabled { "已启用" } else { "已禁用" }
             );
         }
-        tooltip.push_str("\\n点击在启动项管理器中打开");
+        tooltip.push_str("\n点击在启动项管理器中打开");
         self.tooltip = tooltip;
     }
 }

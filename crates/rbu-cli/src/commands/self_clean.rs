@@ -55,7 +55,7 @@ fn render(report: &SelfCleanReport, json: bool) -> Result<(), CommandError> {
     for entry in &report.entries {
         if let Some(error) = &entry.error {
             text.push_str(&format!(
-                "失败\\t{}\\t{}\\t{error}\\n",
+                "失败\t{}\t{}\t{error}\n",
                 category_label(entry.category),
                 entry.path.display()
             ));
@@ -77,11 +77,11 @@ fn render(report: &SelfCleanReport, json: bool) -> Result<(), CommandError> {
     let existing = report.entries.iter().filter(|entry| entry.existed).count();
     if report.dry_run {
         text.push_str(&format!(
-            "\\n将删除 {existing} 个路径；未删除任何内容\\n"
+            "\n将删除 {existing} 个路径；未删除任何内容\n"
         ));
     } else {
         text.push_str(&format!(
-            "\\n已删除 {} 个，失败 {} 个\\n",
+            "\n已删除 {} 个，失败 {} 个\n",
             report.removed, report.failed
         ));
     }

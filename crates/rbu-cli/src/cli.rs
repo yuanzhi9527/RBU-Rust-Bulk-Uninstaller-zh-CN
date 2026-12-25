@@ -315,7 +315,7 @@ fn parse_drive(value: &str) -> Result<char, String> {
     match (chars.next(), chars.next()) {
         (Some(ch), None) if ch.is_ascii_alphabetic() => Ok(ch.to_ascii_uppercase()),
         _ => Err(format!(
-            "驱动器 '{value}' 无效；应为单个 ASCII 字母，例如 D 或 D:\\\\"
+            "驱动器 '{value}' 无效；应为单个 ASCII 字母，例如 D 或 D:\\"
         )),
     }
 }

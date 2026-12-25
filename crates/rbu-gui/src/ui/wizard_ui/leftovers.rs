@@ -228,7 +228,7 @@ pub(super) fn show(
                             response
                         } else if candidate.hard_blocked {
                             response.on_disabled_hover_text(format!(
-                                "已阻止：{reason}\\n{}",
+                                "已阻止：{reason}\n{}",
                                 candidate.display
                             ))
                         } else if is_risky(candidate) {

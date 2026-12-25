@@ -680,7 +680,7 @@ fn name_tooltip(entry: &StartupEntry, owner: Option<&str>) -> String {
         entry.location
     );
     match owner {
-        Some(name) => format!("{base}\\n所属应用：{name}"),
+        Some(name) => format!("{base}\n所属应用：{name}"),
         None => base,
     }
 }

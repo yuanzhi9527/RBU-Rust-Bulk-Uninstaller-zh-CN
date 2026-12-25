@@ -124,7 +124,7 @@ pub(super) fn show(
                 ui.label(theme::semibold("被锁定的文件仍可删除", 12.0));
                 ui.label(
                     RichText::new(format!(
-                        "已跳过 {count} 个被锁定的残留项，因为有运行中的进程正占用它们。请以管理员身份启用\\\"重启时删除被锁定的项目\\\"后重试；Windows 只会在下次重启后移除它们。"
+                        "已跳过 {count} 个被锁定的残留项，因为有运行中的进程正占用它们。请以管理员身份启用\"重启时删除被锁定的项目\"后重试；Windows 只会在下次重启后移除它们。"
                     ))
                     .size(11.0)
                     .color(tokens.text_muted),
