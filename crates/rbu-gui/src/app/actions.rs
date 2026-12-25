@@ -453,6 +453,56 @@ impl RbuApp {
         self.wizard.force_confirmed = false;
     }
 
+    /// Ask the worker to open the folder picker for directory uninstall.
+    pub(super) fn request_directory_uninstall(&mut self) {
+        if self.scanning || self.wizard.open || self.directory_dialog_open {
+            return;
+        }
+        if self
+            .command_tx
+            .send(GuiCommand::PickDirectoryToUninstall)
+            .is_err()
+        {
+            self.set_error("引擎工作进程未运行。");
+        } else {
+            self.directory_dialog_open = true;
+        }
+    }
+
+    /// Open the Force wizard for a portable program folder (or an exe inside
+    /// it) that has no installed-app entry: the folder itself is deleted and
+    /// leftovers are scanned afterwards, like BCU's directory target.
+    pub(super) fn open_directory_uninstall(&mut self, path: &std::path::Path) {
+        if self.scanning || self.wizard.open {
+            return;
+        }
+        let app = match rbu_core::app_entry_from_directory(
+            path,
+            &rbu_core::RealFileSystem,
+            &rbu_core::SystemPaths::detect(),
+        ) {
+            Ok(app) => app,
+            Err(error) => {
+                self.set_error(error.to_string());
+                return;
+            }
+        };
+        if let Err(reason) = rbu_core::force_eligibility(&app, false) {
+            self.set_error(format!(
+                "无法从目录卸载 {}：{}",
+                app.display_name,
+                crate::state::view_model::force_ineligibility_label(reason)
+            ));
+            return;
+        }
+        let mut options = self.wizard_options();
+        options.mode = UninstallMode::Force;
+        self.wizard.open_with_options(vec![app], options);
+        self.wizard.protected_skipped = Vec::new();
+        self.wizard.force_skipped = Vec::new();
+        self.wizard.force_confirmed = false;
+    }
+
     /// Opens the uninstall wizard with Quiet mode enabled for this run only;
     /// the saved preference is never mutated by this entry point.
     pub(super) fn open_uninstall_quietly(&mut self, app_id: Option<&str>) {

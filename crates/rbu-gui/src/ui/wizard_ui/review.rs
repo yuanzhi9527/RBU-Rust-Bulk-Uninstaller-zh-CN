@@ -49,7 +49,12 @@ pub(super) fn show(
                             if let Some(location) = &app.install_location {
                                 ui.label(
                                     RichText::new(format!(
-                                        "残留扫描根目录：{}",
+                                        "{}：{}",
+                                        if app.id.starts_with("directory:") {
+                                            "将删除的目录（移到回收站）"
+                                        } else {
+                                            "残留扫描根目录"
+                                        },
                                         location.display()
                                     ))
                                     .size(11.0)

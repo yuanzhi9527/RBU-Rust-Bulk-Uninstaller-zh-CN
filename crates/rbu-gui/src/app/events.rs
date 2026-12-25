@@ -429,9 +429,14 @@ impl RbuApp {
                 GuiEvent::DroppedTargetsResolved {
                     app_ids,
                     unresolved,
+                    unresolved_paths,
                 } => {
                     if app_ids.is_empty() {
-                        if unresolved.is_empty() {
+                        if let Some(path) = unresolved_paths.into_iter().next() {
+                            // No installed entry: offer directory uninstall
+                            // for the dropped folder/exe instead of a dead end.
+                            self.pending_directory_uninstall = Some(path);
+                        } else if unresolved.is_empty() {
                             self.set_error("没有已安装的应用与拖放的项目匹配");
                         } else {
                             self.set_error(format!(
@@ -482,6 +487,13 @@ impl RbuApp {
                         None => self.set_status("文件夹选择已取消"),
                     }
                 }
+                GuiEvent::DirectoryFolderPicked(folder) => {
+                    self.directory_dialog_open = false;
+                    match folder {
+                        Some(path) => self.open_directory_uninstall(&path),
+                        None => self.set_status("文件夹选择已取消"),
+                    }
+                }
                 GuiEvent::ProgramFilesReady(report) => {
                     self.tools.program_files.on_ready(report);
                 }
@@ -496,6 +508,7 @@ impl RbuApp {
                 }
                 GuiEvent::OperationFailed(message) => {
                     self.portable_folder_dialog_open = false;
+                    self.directory_dialog_open = false;
                     self.target_drag_active = false;
                     if self.dead_registry.busy {
                         self.dead_registry.on_failed(message.clone());
@@ -679,6 +692,8 @@ mod tests {
             window_dirty_at: None,
             target_drag_active: false,
             portable_folder_dialog_open: false,
+            directory_dialog_open: false,
+            pending_directory_uninstall: None,
             parallel_non_msi: 1,
             pre_uninstall_command: String::new(),
             post_uninstall_command: String::new(),
@@ -1476,6 +1491,7 @@ mod tests {
             .send(GuiEvent::DroppedTargetsResolved {
                 app_ids: vec!["alpha".to_owned(), "beta".to_owned()],
                 unresolved: vec![r"C:\Missing\broken.lnk (shortcut has no target)".to_owned()],
+                unresolved_paths: Vec::new(),
             })
             .unwrap();
         app.drain_events(&ctx);

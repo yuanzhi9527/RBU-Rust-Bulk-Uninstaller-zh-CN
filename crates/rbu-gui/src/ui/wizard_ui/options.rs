@@ -163,10 +163,19 @@ pub(super) fn show(
         };
         if start.clicked() {
             let ids = wizard.start();
+            // Directory-uninstall entries are synthesized in the GUI and are
+            // not in the worker's discovered catalog; send them along.
+            let extra_apps: Vec<_> = wizard
+                .apps
+                .iter()
+                .filter(|app| app.id.starts_with("directory:"))
+                .cloned()
+                .collect();
             if !ids.is_empty()
                 && commands
                     .send(GuiCommand::StartUninstall {
                         app_ids: ids,
+                        extra_apps,
                         options: wizard.options.clone(),
                     })
                     .is_err()

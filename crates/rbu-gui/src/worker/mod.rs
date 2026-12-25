@@ -49,8 +49,14 @@ pub enum GuiCommand {
     },
     StartUninstall {
         app_ids: Vec<String>,
+        /// Synthesized entries not in the discovered catalog (directory
+        /// uninstall of portable software); merged into the catalog so
+        /// leftover scanning can find them after the queue finishes.
+        extra_apps: Vec<AppEntry>,
         options: WizardOptions,
     },
+    /// Open the native folder picker for "uninstall from directory".
+    PickDirectoryToUninstall,
     /// Resolve the window under the OS cursor on this worker thread.
     ResolveWindowTarget,
     /// Resolve dropped `.lnk` shortcuts / folders to installed app ids.
@@ -232,8 +238,12 @@ pub enum GuiEvent {
     DroppedTargetsResolved {
         app_ids: Vec<String>,
         unresolved: Vec<String>,
+        /// Dropped paths with no installed match, for the directory
+        /// uninstall offer.
+        unresolved_paths: Vec<PathBuf>,
     },
     PortableFolderPicked(Option<PathBuf>),
+    DirectoryFolderPicked(Option<PathBuf>),
     /// One manual-review leftover action (disable task, open Regedit/Services).
     ManualActionFinished {
         candidate_id: String,
@@ -664,7 +674,26 @@ fn run_worker(ctx: Context, commands: Receiver<GuiCommand>, events: Sender<GuiEv
                     },
                 );
             }
-            GuiCommand::StartUninstall { app_ids, options } => {
+            GuiCommand::PickDirectoryToUninstall => match rbu_win32::file_dialog::pick_folder() {
+                Ok(path) => emit(&ctx, &events, GuiEvent::DirectoryFolderPicked(path)),
+                Err(error) => emit(
+                    &ctx,
+                    &events,
+                    GuiEvent::OperationFailed(format!("无法打开文件夹选择器：{error}")),
+                ),
+            },
+            GuiCommand::StartUninstall {
+                app_ids,
+                extra_apps,
+                options,
+            } => {
+                // Directory-uninstall entries live outside the discovered
+                // catalog; merge them in so the queue and the post-run
+                // leftover scan resolve them by id like any other app.
+                for extra in extra_apps {
+                    last_apps.retain(|app| app.id != extra.id);
+                    last_apps.push(extra);
+                }
                 let apps: Vec<AppEntry> = app_ids
                     .iter()
                     .filter_map(|id| last_apps.iter().find(|app| &app.id == id).cloned())
@@ -769,13 +798,15 @@ fn run_worker(ctx: Context, commands: Receiver<GuiCommand>, events: Sender<GuiEv
                         .resolve(shortcut)
                         .map_err(|error| error.to_string())
                 };
-                let (app_ids, unresolved) = resolve_dropped_paths_with(&last_apps, &paths, resolve);
+                let (app_ids, unresolved, unresolved_paths) =
+                    resolve_dropped_paths_with(&last_apps, &paths, resolve);
                 emit(
                     &ctx,
                     &events,
                     GuiEvent::DroppedTargetsResolved {
                         app_ids,
                         unresolved,
+                        unresolved_paths,
                     },
                 );
             }
@@ -1472,6 +1503,7 @@ fn busy_rejection(command: GuiCommand, message: &str) -> GuiEvent {
                 .iter()
                 .map(|path| format!("{} ({message})", path.display()))
                 .collect(),
+            unresolved_paths: Vec::new(),
         },
         GuiCommand::RestoreRegistryBackup { .. } => {
             GuiEvent::RegistryBackupRestored(Err(message.to_owned()))
@@ -1604,7 +1636,7 @@ fn resolve_dropped_paths_with<F>(
     apps: &[AppEntry],
     paths: &[PathBuf],
     mut resolve_lnk: F,
-) -> (Vec<String>, Vec<String>)
+) -> (Vec<String>, Vec<String>, Vec<PathBuf>)
 where
     F: FnMut(&Path) -> Result<PathBuf, String>,
 {
@@ -1618,6 +1650,7 @@ where
         .collect();
     let mut app_ids: Vec<String> = Vec::new();
     let mut unresolved: Vec<String> = Vec::new();
+    let mut unresolved_paths: Vec<PathBuf> = Vec::new();
     for original in paths {
         let target = if original
             .extension()
@@ -1652,9 +1685,10 @@ where
         }
         if !matched {
             unresolved.push(original.display().to_string());
+            unresolved_paths.push(target);
         }
     }
-    (app_ids, unresolved)
+    (app_ids, unresolved, unresolved_paths)
 }
 
 /// A dropped drive root or shared Windows folder is a container, not an app:
@@ -2415,7 +2449,7 @@ mod tests {
             PathBuf::from(r"C:\Users\me\Desktop\Broken.lnk"),
             PathBuf::from(r"C:\Unrelated"),
         ];
-        let (ids, unresolved) = resolve_dropped_paths_with(&apps, &paths, |shortcut| {
+        let (ids, unresolved, _) = resolve_dropped_paths_with(&apps, &paths, |shortcut| {
             if shortcut.file_name().is_some_and(|name| name == "Alpha.lnk") {
                 Ok(PathBuf::from(r"C:\Portable\Alpha\Alpha.exe"))
             } else {
@@ -2499,7 +2533,7 @@ mod tests {
             r"C:\Windows",
         ]
         .map(PathBuf::from);
-        let (ids, unresolved) = resolve_dropped_paths_with(&apps, &broad, |_| {
+        let (ids, unresolved, _) = resolve_dropped_paths_with(&apps, &broad, |_| {
             Err("no shortcut resolution expected".into())
         });
         assert!(ids.is_empty(), "broad roots must select nothing: {ids:?}");
@@ -2508,7 +2542,7 @@ mod tests {
             .iter()
             .all(|entry| entry.contains("broad system or drive root refused")));
 
-        let (ids, _) = resolve_dropped_paths_with(&apps, &[PathBuf::from(r"C:\App2")], |_| {
+        let (ids, _, _) = resolve_dropped_paths_with(&apps, &[PathBuf::from(r"C:\App2")], |_| {
             Err("unexpected".into())
         });
         assert!(ids.is_empty(), "C:\\App2 must not overlap C:\\App: {ids:?}");

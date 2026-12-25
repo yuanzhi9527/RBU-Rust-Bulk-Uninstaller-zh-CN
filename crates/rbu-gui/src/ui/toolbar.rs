@@ -42,6 +42,7 @@ pub struct ToolbarOutput {
     pub uninstall: bool,
     pub uninstall_quietly: bool,
     pub force_uninstall: bool,
+    pub directory_uninstall: bool,
     pub target_window: bool,
     pub target_drag_started: bool,
     pub target_release: bool,
@@ -659,6 +660,21 @@ pub fn show(ui: &mut Ui, bar: CommandBar) -> ToolbarOutput {
             }
             if target.drag_stopped() {
                 output.target_release = true;
+            }
+
+            let directory_label = if compact { "目录卸载" } else { "从目录卸载" };
+            let directory = ui
+                .add_enabled_ui(!bar.scanning, |ui| secondary_button(ui, directory_label))
+                .inner;
+            let directory = if bar.scanning {
+                directory.on_disabled_hover_text("等待扫描完成")
+            } else {
+                directory.on_hover_text(
+                    "选择绿色软件所在文件夹，直接删除该目录并扫描残留（快捷方式、AppData、注册表、启动项）",
+                )
+            };
+            if directory.clicked() {
+                output.directory_uninstall = true;
             }
 
             if bar.selected > 0 {

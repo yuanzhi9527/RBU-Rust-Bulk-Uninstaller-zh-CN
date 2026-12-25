@@ -10,6 +10,7 @@ pub mod command;
 pub mod csv;
 pub mod dead_registry;
 pub mod dedupe;
+pub mod directory;
 pub mod engine;
 pub mod error;
 pub mod export;
@@ -48,6 +49,7 @@ pub use dead_registry::{
     backup_directory as dead_registry_backup_directory, is_dead_registry_entry,
     remove_dead_registry_entries, requires_elevation, DeadRegistryRemovalResult,
 };
+pub use directory::{app_entry_from_directory, DirectoryUninstallError};
 pub use engine::{DiscoveryEngine, DiscoveryOptions, DiscoverySources};
 pub use error::ProviderError;
 pub use export::{

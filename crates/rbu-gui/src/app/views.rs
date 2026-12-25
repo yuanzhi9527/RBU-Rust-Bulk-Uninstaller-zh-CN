@@ -173,6 +173,9 @@ impl RbuApp {
             if toolbar.force_uninstall {
                 self.open_force_uninstall(None);
             }
+            if toolbar.directory_uninstall {
+                self.request_directory_uninstall();
+            }
             if toolbar.target_window {
                 if self.target_drag_active {
                     self.target_drag_active = false;

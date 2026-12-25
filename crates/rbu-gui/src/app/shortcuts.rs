@@ -230,6 +230,8 @@ mod tests {
             window_dirty_at: None,
             target_drag_active: false,
             portable_folder_dialog_open: false,
+            directory_dialog_open: false,
+            pending_directory_uninstall: None,
             parallel_non_msi: 1,
             pre_uninstall_command: String::new(),
             post_uninstall_command: String::new(),

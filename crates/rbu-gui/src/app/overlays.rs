@@ -135,7 +135,51 @@ impl RbuApp {
                 self.portable_folder_dialog_open = true;
             }
         }
+        if let Some(path) = self.pending_directory_uninstall.clone() {
+            let mut action: Option<bool> = None;
+            let close = ui::modal::show(
+                ctx,
+                egui::Id::new("rbu-directory-uninstall-offer"),
+                "从目录卸载",
+                480.0,
+                |_| {},
+                |ui| {
+                    ui.label("没有已安装的应用与拖放的项目匹配。它可能是绿色软件（便携版），没有已安装条目。");
+                    ui.add_space(6.0);
+                    ui.label(
+                        egui::RichText::new(path.display().to_string())
+                            .size(12.0)
+                            .monospace(),
+                    );
+                    ui.add_space(6.0);
+                    ui.label("可以改为从目录卸载：删除该目录（移到回收站），然后扫描快捷方式、AppData、注册表和启动项残留。下一步会再次确认。");
+                    ui::modal::footer(ui, |ui| {
+                        ui.with_layout(
+                            egui::Layout::right_to_left(egui::Align::Center),
+                            |ui| {
+                                if ui::danger_button(ui, "从目录卸载…").clicked() {
+                                    action = Some(true);
+                                }
+                                if ui::ghost_button(ui, "取消").clicked() {
+                                    action = Some(false);
+                                }
+                            },
+                        );
+                    });
+                },
+            );
+            match action {
+                Some(true) => {
+                    self.pending_directory_uninstall = None;
+                    self.open_directory_uninstall(&path);
+                }
+                Some(false) => self.pending_directory_uninstall = None,
+                None if close => self.pending_directory_uninstall = None,
+                None => {}
+            }
+        }
         let other_overlay = !self.onboarding_completed
+            || self.pending_directory_uninstall.is_some()
             || self.wizard.open
             || self.wizard.consent.is_some()
             || self.note_editor.is_some()

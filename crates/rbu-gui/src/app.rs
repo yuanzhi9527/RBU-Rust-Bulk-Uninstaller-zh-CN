@@ -127,6 +127,11 @@ pub struct RbuApp {
     target_drag_active: bool,
     /// A native folder picker is open on the worker for portable folders.
     portable_folder_dialog_open: bool,
+    /// A native folder picker is open on the worker for directory uninstall.
+    directory_dialog_open: bool,
+    /// Dropped folder/exe with no installed match, awaiting the user's
+    /// choice on the directory-uninstall offer modal.
+    pending_directory_uninstall: Option<std::path::PathBuf>,
     parallel_non_msi: usize,
     pre_uninstall_command: String,
     post_uninstall_command: String,
@@ -343,6 +348,8 @@ impl RbuApp {
             window_dirty_at: None,
             target_drag_active: false,
             portable_folder_dialog_open: false,
+            directory_dialog_open: false,
+            pending_directory_uninstall: None,
             parallel_non_msi: saved.parallel_non_msi,
             pre_uninstall_command: saved.pre_uninstall_command,
             post_uninstall_command: saved.post_uninstall_command,

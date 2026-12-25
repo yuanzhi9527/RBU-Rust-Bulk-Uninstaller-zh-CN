@@ -27,12 +27,14 @@ RBU 是 [Bulk Crap Uninstaller](https://github.com/Klocman/Bulk-Crap-Uninstaller
 - **CLI 帮助与输出中文化**（命令名和参数名保持英文，与上游兼容，脚本不受影响）。
 - **中文字体支持**：启动时自动加载系统 CJK 字体（Windows 依次尝试黑体 `simhei.ttf`、微软雅黑 `msyh.ttc`、宋体；Linux 尝试 Noto Sans CJK），中文不会显示为方框。
 - **中文安装包与发布**：Inno Setup 安装程序、中文发布说明。
+- **从目录卸载**（中文版新增，参考 BCU）：绿色软件没有已安装条目时，点工具栏「从目录卸载」选文件夹，或把文件夹/exe 拖进来，删除该目录（进回收站）并扫描快捷方式、AppData、注册表、启动项残留。
 
 上游更新后，本仓库会跟进汉化；上游的功能问题请先到上游仓库反馈，汉化问题在本仓库提 Issue。
 
 ## 功能亮点
 
 - **14 个来源并行发现**：注册表（HKLM/HKCU 32/64 位）、MSI、Microsoft Store/MSIX、Winget、Scoop、Chocolatey、Steam、Epic、GOG、EA App、Ubisoft Connect、孤立/便携应用文件夹，以及可选的 Windows 可选功能与可移除的 Windows 更新。
+- **从目录卸载绿色软件**：无已安装条目的便携程序也能删目录+清残留，系统/共享目录会被拒绝。
 - **批量与强制卸载**：交互式卸载程序优先于静默式，支持可选的非 MSI 并行执行（MSI 串行），卸载程序损坏时可强制卸载；取消、重试、终止卡死进程都有明确入口。
 - **安全的残留与注册表清理**：按可信度评分（`VeryGood` 到 `Bad`）清理残留文件夹、AppData/ProgramData、快捷方式、注册表键、计划任务、失效卸载项；删除注册表键前自动导出 `.reg` 备份，文件默认进回收站。
 - **启动项管理、磁盘占用树图、检查器侧边栏**、深色/浅色/跟随系统主题。
