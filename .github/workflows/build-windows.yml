@@ -13,7 +13,7 @@ env:
   CARGO_TERM_COLOR: always
   # 中文版发布 tag。推送 main 时提交信息带 [release] 即按此 tag 创建 Release；
   # 发新版时改这里。也可以直接推送同名 v* tag 触发。
-  RELEASE_TAG: v0.7.0-zh.6
+  RELEASE_TAG: v0.7.0-zh.7
 
 jobs:
   build:
@@ -38,7 +38,11 @@ jobs:
           Get-ChildItem assets
           
       - name: Build release binaries
-        run: cargo build --locked --release --target x86_64-pc-windows-msvc -p rbu-gui -p rbu-cli
+              shell: pwsh        
+        run: |
+            # 把发布 tag 的 zh 构建号注入程序，应用内更新据此比较版本
+            if ($env:RELEASE_TAG -match '-zh\.(\d+)$') { $env:RBU_ZH_BUILD = $Matches[1] }
+          cargo build --locked --release --target x86_64-pc-windows-msvc -p rbu-gui -p rbu-cli
 
       - name: Package portable zip
         shell: pwsh
