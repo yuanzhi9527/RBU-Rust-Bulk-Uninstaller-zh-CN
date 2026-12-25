@@ -1,4 +1,6 @@
-//! Startup-folder entries and their reversible rename convention.
+//! Startup-folder entries. Disabled items live in a subfolder so Explorer
+//! does not try to open them at logon; the old in-place ".rbu-disabled"
+//! rename is still recognised for compatibility.
 
 use std::fs;
 use std::path::{Component, Path, PathBuf};
@@ -11,6 +13,7 @@ use rbu_core::{
 use crate::shortcut::Win32ShortcutResolver;
 
 const DISABLED_SUFFIX: &str = ".rbu-disabled";
+const DISABLED_DIR: &str = ".rbu-disabled";
 
 #[derive(Debug, Clone)]
 pub(super) struct StartupFolders {
@@ -90,6 +93,32 @@ impl StartupFolders {
                     root.to_string_lossy().into_owned(),
                 ));
             }
+
+            // Disabled items moved into the subfolder keep their original
+            // names. Explorer only runs files in the startup folder root,
+            // so these are inert at logon.
+            let disabled_dir = root.join(DISABLED_DIR);
+            if let Ok(directory) = fs::read_dir(&disabled_dir) {
+                for item in directory.flatten() {
+                    if !item.file_type().map(|t| t.is_file()).unwrap_or(false) {
+                        continue;
+                    }
+                    let file_name = item.file_name().to_string_lossy().into_owned();
+                    if file_name.eq_ignore_ascii_case("desktop.ini") {
+                        continue;
+                    }
+                    let (name, _) = split_disabled_name(&file_name);
+                    let original_path = root.join(&name);
+                    listing.entries.push(StartupEntry::new(
+                        name,
+                        original_path.to_string_lossy().into_owned(),
+                        StartupSource::StartupFolder,
+                        scope,
+                        false,
+                        root.to_string_lossy().into_owned(),
+                    ));
+                }
+            }
         }
         listing
     }
@@ -102,12 +131,24 @@ impl StartupFolders {
         let root = self.root_for(entry)?;
         let name = validate_name(&entry.name)?;
         let original = root.join(name);
-        let disabled = root.join(format!("{name}{DISABLED_SUFFIX}"));
+        let disabled = root.join(DISABLED_DIR).join(name);
+        // Pre-zh.9 versions renamed in place; those files sit in the root
+        // and make Explorer pop an "open with" dialog at logon.
+        let legacy = root.join(format!("{name}{DISABLED_SUFFIX}"));
 
         let (from, to) = if enabled {
-            (&disabled, &original)
+            if disabled.exists() {
+                (disabled, original)
+            } else {
+                (legacy, original)
+            }
+        } else if original.exists() {
+            (original, disabled)
         } else {
-            (&original, &disabled)
+            // Already disabled the legacy way: migrate into the subfolder
+            // so the logon dialog stops. Only done on an explicit toggle,
+            // never during read-only listing.
+            (legacy, disabled)
         };
 
         if !from.exists() {
@@ -122,13 +163,16 @@ impl StartupFolders {
                 format!("startup folder item already exists: {}", to.display()),
             ));
         }
-        if !fs::metadata(from).map_err(io_error)?.is_file() {
+        if !fs::metadata(&from).map_err(io_error)?.is_file() {
             return Err(StartupError::new(
                 -1,
                 format!("startup folder item is not a file: {}", from.display()),
             ));
         }
-        fs::rename(from, to).map_err(io_error)
+        if let Some(parent) = to.parent() {
+            fs::create_dir_all(parent).map_err(io_error)?;
+        }
+        fs::rename(&from, &to).map_err(io_error)
     }
 
     pub(super) fn delete(&self, entry: &StartupEntry) -> Result<(), StartupError> {
@@ -137,7 +181,12 @@ impl StartupFolders {
         let path = if entry.enabled {
             root.join(name)
         } else {
-            root.join(format!("{name}{DISABLED_SUFFIX}"))
+            let disabled = root.join(DISABLED_DIR).join(name);
+            if disabled.exists() {
+                disabled
+            } else {
+                root.join(format!("{name}{DISABLED_SUFFIX}"))
+            }
         };
         fs::remove_file(&path).map_err(io_error)
     }
@@ -256,10 +305,12 @@ mod tests {
         let temp = tempfile::tempdir().unwrap();
         std::fs::write(temp.path().join("alpha.exe"), b"").unwrap();
         std::fs::write(temp.path().join("beta.exe.rbu-disabled"), b"").unwrap();
+        std::fs::create_dir(temp.path().join(DISABLED_DIR)).unwrap();
+        std::fs::write(temp.path().join(DISABLED_DIR).join("gamma.exe"), b"").unwrap();
         std::fs::write(temp.path().join("desktop.ini"), b"").unwrap();
 
         let listing = folders(temp.path()).entries();
-        assert_eq!(listing.entries.len(), 2);
+        assert_eq!(listing.entries.len(), 3);
         let alpha = listing
             .entries
             .iter()
@@ -272,6 +323,12 @@ mod tests {
             .find(|entry| entry.name == "beta.exe")
             .unwrap();
         assert!(!beta.enabled);
+        let gamma = listing
+            .entries
+            .iter()
+            .find(|entry| entry.name == "gamma.exe")
+            .unwrap();
+        assert!(!gamma.enabled);
     }
 
     #[test]
@@ -291,14 +348,55 @@ mod tests {
 
         store.set_enabled(&entry, false).unwrap();
         assert!(!path.exists());
-        assert!(temp.path().join("alpha.exe.rbu-disabled").exists());
+        assert!(temp.path().join(DISABLED_DIR).join("alpha.exe").exists());
+        // Nothing disabled may remain in the root: Explorer would try to
+        // open it at logon.
+        assert!(!temp.path().join("alpha.exe.rbu-disabled").exists());
 
         store.set_enabled(&entry, true).unwrap();
         assert!(path.exists());
-        assert!(!temp.path().join("alpha.exe.rbu-disabled").exists());
+        assert!(!temp.path().join(DISABLED_DIR).join("alpha.exe").exists());
 
         store.delete(&entry).unwrap();
         assert!(!path.exists());
+    }
+
+
+    #[test]
+    fn legacy_disabled_files_enable_migrate_and_delete() {
+        let temp = tempfile::tempdir().unwrap();
+        let legacy = temp.path().join("old.exe.rbu-disabled");
+        std::fs::write(&legacy, b"").unwrap();
+        let store = folders(temp.path());
+        let entry = StartupEntry::new(
+            "old.exe",
+            "",
+            StartupSource::StartupFolder,
+            StartupScope::User,
+            false,
+            temp.path().to_string_lossy(),
+        );
+
+        // Toggling "disable" on a legacy entry migrates it into the
+        // subfolder under its original name.
+        store.set_enabled(&entry, false).unwrap();
+        assert!(!legacy.exists());
+        assert!(temp.path().join(DISABLED_DIR).join("old.exe").exists());
+
+        // Enabling from the subfolder restores the root file.
+        store.set_enabled(&entry, true).unwrap();
+        assert!(temp.path().join("old.exe").exists());
+
+        // Enabling a legacy file directly strips the suffix.
+        std::fs::rename(temp.path().join("old.exe"), &legacy).unwrap();
+        store.set_enabled(&entry, true).unwrap();
+        assert!(temp.path().join("old.exe").exists());
+        assert!(!legacy.exists());
+
+        // Deleting a legacy disabled entry removes the suffixed file.
+        std::fs::rename(temp.path().join("old.exe"), &legacy).unwrap();
+        store.delete(&entry).unwrap();
+        assert!(!legacy.exists());
     }
 
     #[test]
