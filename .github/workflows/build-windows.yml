@@ -13,7 +13,7 @@ env:
   CARGO_TERM_COLOR: always
   # 中文版发布 tag。推送 main 时提交信息带 [release] 即按此 tag 创建 Release；
   # 发新版时改这里。也可以直接推送同名 v* tag 触发。
-  RELEASE_TAG: v0.7.0-zh.9
+  RELEASE_TAG: v0.7.0-zh.10
 
 jobs:
   build:
