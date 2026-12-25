@@ -47,10 +47,10 @@ pub(super) fn show(
     ui.add_space(6.0);
     if !queue_finished {
         ui.horizontal(|ui| {
-            if danger_button(ui, "中止")
-                .on_hover_text("停止当前操作并取消其余应用")
-                .clicked()
-            {
+            let abort = ui.push_id("wizard-abort-queue", |ui| {
+                danger_button(ui, "中止").on_hover_text("停止当前操作并取消其余应用")
+            });
+            if abort.inner.clicked() {
                 let _ = commands.send(GuiCommand::QueueControl(QueueControl::Abort));
             }
             if !wizard.is_force()
@@ -203,10 +203,19 @@ pub(super) fn show(
             });
             ui.add_space(6.0);
         } else if succeeded == 0 {
+            let cancelled = wizard
+                .results
+                .iter()
+                .filter(|result| result.status == QueueItemStatus::Cancelled)
+                .count();
             notice(
                 ui,
                 Tone::Warning,
-                "没有卸载任何应用程序；未扫描残留。",
+                if cancelled > 0 {
+                    "已取消：没有卸载任何应用程序，目录未删除，未扫描残留。"
+                } else {
+                    "没有卸载任何应用程序；未扫描残留。"
+                },
             );
             ui.add_space(6.0);
         }

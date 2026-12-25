@@ -449,6 +449,15 @@ fn run_force_post_hook(
     }
 }
 
+
+/// Whether a below-Good safety confidence stops removal. Directory-
+/// uninstall entries are exempt: the user explicitly picked and confirmed
+/// that exact folder, and likely user-data files inside it (config.json)
+/// must not make removal impossible. Hard blocks are checked separately.
+fn safety_level_blocks_removal(app: &AppEntry, level: ConfidenceLevel) -> bool {
+    level < ConfidenceLevel::Good && !app.id.starts_with("directory:")
+}
+
 fn force_remove_stages(
     shared: &ForceShared,
     app: &AppEntry,
@@ -474,7 +483,11 @@ fn force_remove_stages(
             assessment.reasons.join("; ")
         ));
     }
-    if assessment.level < ConfidenceLevel::Good {
+    // Directory-uninstall entries are a folder the user explicitly picked
+    // and confirmed by full path; likely user-data files inside it (a
+    // config.json is enough) must not make the whole removal impossible.
+    // Hard blocks above still apply.
+    if safety_level_blocks_removal(app, assessment.level) {
         return ForceStageOutcome::Failed(format!(
             "safety confidence {} below good: {}",
             assessment.level.label(),
@@ -969,5 +982,15 @@ mod tests {
         );
         assert_eq!(entry.architecture, Architecture::Neutral);
         assert_eq!(force_eligibility(&entry, false), Ok(()));
+    }
+
+    #[test]
+    fn directory_entries_are_exempt_from_user_data_confidence_cap() {
+        let mut entry = app(AppSource::Orphaned, InstallerType::Portable, Some(r"C:\apps\green"));
+        entry.id = "directory:0123456789abcdef".into();
+        assert!(!safety_level_blocks_removal(&entry, ConfidenceLevel::Questionable));
+        let catalog = app(AppSource::Registry, InstallerType::Unknown, Some(r"C:\apps\green"));
+        assert!(safety_level_blocks_removal(&catalog, ConfidenceLevel::Questionable));
+        assert!(!safety_level_blocks_removal(&catalog, ConfidenceLevel::Good));
     }
 }
