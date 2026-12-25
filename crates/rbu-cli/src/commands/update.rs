@@ -89,7 +89,8 @@ pub fn run(args: UpdateArgs, _context: &Context) -> Result<ExitStatus, CommandEr
 }
 
 fn current_version() -> Version {
-    Version::parse(env!("CARGO_PKG_VERSION")).expect("rbu version is valid SemVer")
+    Version::current(env!("CARGO_PKG_VERSION"), option_env!("RBU_ZH_BUILD"))
+        .expect("rbu version is valid SemVer")
 }
 
 fn check_latest(
@@ -407,7 +408,7 @@ mod tests {
         ReleaseAsset {
             name: name.to_owned(),
             browser_download_url: format!(
-                "https://github.com/5wi5wi/RBU-Rust-Bulk-Uninstaller/releases/download/v0.5.0/{name}"
+                "https://github.com/yuanzhi9527/RBU-Rust-Bulk-Uninstaller-zh-CN/releases/download/v0.5.0-zh.1/{name}"
             ),
         }
     }
@@ -415,14 +416,14 @@ mod tests {
     fn info() -> UpdateInfo {
         UpdateInfo {
             latest: Version::parse("0.5.0").unwrap(),
-            html_url: "https://github.com/5wi5wi/RBU-Rust-Bulk-Uninstaller/releases/tag/v0.5.0"
+            html_url: "https://github.com/yuanzhi9527/RBU-Rust-Bulk-Uninstaller-zh-CN/releases/tag/v0.5.0-zh.1"
                 .into(),
             notes: "Fixes".into(),
             assets: vec![
-                asset("rbu-0.5.0-x86_64-setup.exe"),
-                asset("rbu-0.5.0-aarch64-setup.exe"),
-                asset("rbu-0.5.0-x86_64-pc-windows-msvc.zip"),
-                asset("rbu-0.5.0-aarch64-pc-windows-msvc.zip"),
+                asset("rbu-zh-CN-0.5.0-x86_64-setup.exe"),
+                asset("rbu-zh-CN-0.5.0-aarch64-setup.exe"),
+                asset("rbu-zh-CN-0.5.0-x86_64.zip"),
+                asset("rbu-zh-CN-0.5.0-aarch64.zip"),
                 asset("SHA256SUMS.txt"),
             ],
         }
@@ -444,7 +445,7 @@ mod tests {
             &target(Arch::X86_64, InstallMode::Installed, InstallScope::PerUser),
         )
         .expect("plan");
-        assert_eq!(plan.download.name, "rbu-0.5.0-x86_64-setup.exe");
+        assert_eq!(plan.download.name, "rbu-zh-CN-0.5.0-x86_64-setup.exe");
         assert_eq!(plan.kind, AssetKind::Installer);
         assert_eq!(plan.checksums.name, "SHA256SUMS.txt");
     }
@@ -456,7 +457,7 @@ mod tests {
             &target(Arch::Aarch64, InstallMode::Portable, InstallScope::Machine),
         )
         .expect("plan");
-        assert_eq!(plan.download.name, "rbu-0.5.0-aarch64-pc-windows-msvc.zip");
+        assert_eq!(plan.download.name, "rbu-zh-CN-0.5.0-aarch64.zip");
         assert_eq!(plan.kind, AssetKind::Portable);
     }
 
@@ -465,7 +466,7 @@ mod tests {
         let mut release = info();
         release
             .assets
-            .retain(|asset| asset.name != "rbu-0.5.0-x86_64-setup.exe");
+            .retain(|asset| asset.name != "rbu-zh-CN-0.5.0-x86_64-setup.exe");
         let error = plan_for(
             &release,
             &target(Arch::X86_64, InstallMode::Installed, InstallScope::PerUser),
@@ -567,7 +568,7 @@ mod tests {
         assert_eq!(value["current"], "0.4.0");
         assert_eq!(value["latest"], "0.5.0");
         assert_eq!(value["up_to_date"], false);
-        assert_eq!(value["asset"], "rbu-0.5.0-x86_64-setup.exe");
+        assert_eq!(value["asset"], "rbu-zh-CN-0.5.0-x86_64-setup.exe");
         assert_eq!(value["kind"], "installer");
         assert_eq!(value["arch"], "x64");
         assert_eq!(value["scope"], "per-user");

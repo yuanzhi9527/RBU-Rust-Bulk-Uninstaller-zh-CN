@@ -78,7 +78,8 @@ pub fn current_version() -> Version {
     {
         return overridden;
     }
-    Version::parse(env!("CARGO_PKG_VERSION")).expect("rbu-gui version is valid SemVer")
+    Version::current(env!("CARGO_PKG_VERSION"), option_env!("RBU_ZH_BUILD"))
+        .expect("rbu-gui version is valid SemVer")
 }
 
 fn check(current: Version) -> Option<UpdateInfo> {

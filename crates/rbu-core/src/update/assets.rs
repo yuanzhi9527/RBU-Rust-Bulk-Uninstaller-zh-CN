@@ -95,21 +95,25 @@ pub struct UpdatePlan {
 
 #[derive(Debug, thiserror::Error)]
 pub enum PlanError {
-    #[error("the release has no asset named {0}")]
+    #[error("发布中没有名为 {0} 的文件")]
     MissingAsset(String),
-    #[error("the release has no SHA256SUMS.txt, so the download cannot be verified")]
+    #[error("发布中没有 SHA256SUMS.txt，无法校验下载文件")]
     MissingChecksums,
-    #[error("{name} is served from an untrusted location: {url}")]
+    #[error("{name} 来自不可信的位置：{url}")]
     UntrustedUrl { name: String, url: String },
-    #[error("updates are not published for this architecture ({0})")]
+    #[error("没有为此架构发布更新（{0}）")]
     UnsupportedArch(String),
 }
 
 /// The exact asset name for one version, architecture and install mode.
+///
+/// Chinese-edition assets carry only the base version (`0.7.0`), never the
+/// `-zh.N` build suffix, so it is stripped here.
 pub fn asset_name(version: &str, arch: Arch, kind: AssetKind) -> String {
+    let base = version.split("-zh.").next().unwrap_or(version);
     match kind {
-        AssetKind::Installer => format!("rbu-{version}-{}-setup.exe", arch.as_str()),
-        AssetKind::Portable => format!("rbu-{version}-{}-pc-windows-msvc.zip", arch.as_str()),
+        AssetKind::Installer => format!("rbu-zh-CN-{base}-{}-setup.exe", arch.as_str()),
+        AssetKind::Portable => format!("rbu-zh-CN-{base}-{}.zip", arch.as_str()),
     }
 }
 
@@ -217,17 +221,17 @@ mod tests {
         ReleaseAsset {
             name: name.to_owned(),
             browser_download_url: format!(
-                "https://github.com/5wi5wi/RBU-Rust-Bulk-Uninstaller/releases/download/v0.4.0/{name}"
+                "https://github.com/yuanzhi9527/RBU-Rust-Bulk-Uninstaller-zh-CN/releases/download/v0.4.0-zh.1/{name}"
             ),
         }
     }
 
     fn release_assets() -> Vec<ReleaseAsset> {
         vec![
-            asset("rbu-0.4.0-x86_64-setup.exe"),
-            asset("rbu-0.4.0-aarch64-setup.exe"),
-            asset("rbu-0.4.0-x86_64-pc-windows-msvc.zip"),
-            asset("rbu-0.4.0-aarch64-pc-windows-msvc.zip"),
+            asset("rbu-zh-CN-0.4.0-x86_64-setup.exe"),
+            asset("rbu-zh-CN-0.4.0-aarch64-setup.exe"),
+            asset("rbu-zh-CN-0.4.0-x86_64.zip"),
+            asset("rbu-zh-CN-0.4.0-aarch64.zip"),
             asset(CHECKSUMS_ASSET),
         ]
     }
@@ -256,25 +260,25 @@ mod tests {
             (
                 Arch::X86_64,
                 AssetKind::Installer,
-                "rbu-0.4.0-x86_64-setup.exe",
+                "rbu-zh-CN-0.4.0-x86_64-setup.exe",
             ),
             (
                 Arch::Aarch64,
                 AssetKind::Installer,
-                "rbu-0.4.0-aarch64-setup.exe",
+                "rbu-zh-CN-0.4.0-aarch64-setup.exe",
             ),
             (
                 Arch::X86_64,
                 AssetKind::Portable,
-                "rbu-0.4.0-x86_64-pc-windows-msvc.zip",
+                "rbu-zh-CN-0.4.0-x86_64.zip",
             ),
             (
                 Arch::Aarch64,
                 AssetKind::Portable,
-                "rbu-0.4.0-aarch64-pc-windows-msvc.zip",
+                "rbu-zh-CN-0.4.0-aarch64.zip",
             ),
         ] {
-            let plan = select_assets(&assets, "0.4.0", arch, kind).expect("asset is published");
+            let plan = select_assets(&assets, "0.4.0-zh.1", arch, kind).expect("asset is published");
             assert_eq!(plan.download.name, expected);
             assert_eq!(plan.checksums.name, CHECKSUMS_ASSET);
             assert_eq!(plan.arch, arch);
@@ -290,18 +294,18 @@ mod tests {
 
     #[test]
     fn missing_asset_names_the_artifact_it_wanted() {
-        let assets = vec![asset("rbu-0.4.0-aarch64-setup.exe"), asset(CHECKSUMS_ASSET)];
+        let assets = vec![asset("rbu-zh-CN-0.4.0-aarch64-setup.exe"), asset(CHECKSUMS_ASSET)];
         let error = select_assets(&assets, "0.4.0", Arch::X86_64, AssetKind::Installer)
             .expect_err("x64 installer is missing");
         assert!(
-            matches!(&error, PlanError::MissingAsset(name) if name == "rbu-0.4.0-x86_64-setup.exe"),
+            matches!(&error, PlanError::MissingAsset(name) if name == "rbu-zh-CN-0.4.0-x86_64-setup.exe"),
             "{error}"
         );
     }
 
     #[test]
     fn missing_checksums_refuses_to_plan() {
-        let assets = vec![asset("rbu-0.4.0-x86_64-setup.exe")];
+        let assets = vec![asset("rbu-zh-CN-0.4.0-x86_64-setup.exe")];
         assert!(matches!(
             select_assets(&assets, "0.4.0", Arch::X86_64, AssetKind::Installer),
             Err(PlanError::MissingChecksums)
@@ -333,7 +337,7 @@ mod tests {
     #[test]
     fn accepts_the_three_release_hosts() {
         for url in [
-            "https://github.com/5wi5wi/RBU-Rust-Bulk-Uninstaller/releases/download/v0.4.0/rbu.zip",
+            "https://github.com/yuanzhi9527/RBU-Rust-Bulk-Uninstaller-zh-CN/releases/download/v0.4.0-zh.1/rbu.zip",
             "https://objects.githubusercontent.com/github-production-release-asset-2e65be/1/rbu.zip",
             "https://release-assets.githubusercontent.com/github-production-release-asset/1/rbu.zip",
         ] {
@@ -345,7 +349,7 @@ mod tests {
     fn an_untrusted_url_fails_the_plan_even_when_the_name_matches() {
         let assets = vec![
             ReleaseAsset {
-                name: "rbu-0.4.0-x86_64-setup.exe".to_owned(),
+                name: "rbu-zh-CN-0.4.0-x86_64-setup.exe".to_owned(),
                 browser_download_url: "http://github.com/rbu.exe".to_owned(),
             },
             asset(CHECKSUMS_ASSET),

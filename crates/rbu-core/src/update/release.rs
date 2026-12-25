@@ -12,17 +12,20 @@ use super::assets::ReleaseAsset;
 
 /// Endpoint that returns the newest published release.
 pub const RELEASE_API_URL: &str =
-    "https://api.github.com/repos/5wi5wi/RBU-Rust-Bulk-Uninstaller/releases/latest";
+    "https://api.github.com/repos/yuanzhi9527/RBU-Rust-Bulk-Uninstaller-zh-CN/releases/latest";
 
 /// Prefix every release page URL must carry.
-pub const RELEASES_URL: &str = "https://github.com/5wi5wi/RBU-Rust-Bulk-Uninstaller/releases/";
+pub const RELEASES_URL: &str = "https://github.com/yuanzhi9527/RBU-Rust-Bulk-Uninstaller-zh-CN/releases/";
 
-/// A strictly numeric `major.minor.patch` version.
+/// A `major.minor.patch` version with an optional Simplified Chinese build
+/// suffix (`-zh.N`), e.g. `0.7.0-zh.7`. A plain upstream version counts as
+/// zh build 0, so any zh build of the same base version is newer.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Version {
     major: u64,
     minor: u64,
     patch: u64,
+    zh_build: u64,
 }
 
 impl Version {
@@ -31,7 +34,11 @@ impl Version {
             .strip_prefix('v')
             .or_else(|| raw.strip_prefix('V'))
             .unwrap_or(raw);
-        let mut parts = raw.split('.');
+        let (base, zh_build) = match raw.split_once("-zh.") {
+            Some((base, build)) => (base, build.parse().ok()?),
+            None => (raw, 0),
+        };
+        let mut parts = base.split('.');
         let major = parts.next()?.parse().ok()?;
         let minor = parts.next()?.parse().ok()?;
         let patch = parts.next()?.parse().ok()?;
@@ -42,13 +49,39 @@ impl Version {
             major,
             minor,
             patch,
+            zh_build,
         })
+    }
+
+    /// The running copy's version: the Cargo package version plus the zh
+    /// build number injected at compile time (`RBU_ZH_BUILD`, set by the
+    /// release workflow from the release tag). Absent means build 0.
+    pub fn current(pkg_version: &str, zh_build: Option<&str>) -> Option<Self> {
+        let mut version = Self::parse(pkg_version)?;
+        if let Some(build) = zh_build {
+            version.zh_build = build.trim().parse().ok()?;
+        }
+        Some(version)
+    }
+
+    /// Base `major.minor.patch` without the zh suffix; release asset names
+    /// carry only this part.
+    pub fn base(&self) -> String {
+        format!("{}.{}.{}", self.major, self.minor, self.patch)
     }
 }
 
 impl fmt::Display for Version {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{}.{}.{}", self.major, self.minor, self.patch)
+        if self.zh_build > 0 {
+            write!(
+                f,
+                "{}.{}.{}-zh.{}",
+                self.major, self.minor, self.patch, self.zh_build
+            )
+        } else {
+            write!(f, "{}.{}.{}", self.major, self.minor, self.patch)
+        }
     }
 }
 
@@ -129,8 +162,8 @@ mod tests {
             "body": "Fixes and improvements",
             "assets": [
                 {
-                    "name": "rbu-0.4.0-x86_64-setup.exe",
-                    "browser_download_url": "https://github.com/5wi5wi/RBU-Rust-Bulk-Uninstaller/releases/download/v0.4.0/rbu-0.4.0-x86_64-setup.exe"
+                    "name": "rbu-zh-CN-0.4.0-x86_64-setup.exe",
+                    "browser_download_url": "https://github.com/yuanzhi9527/RBU-Rust-Bulk-Uninstaller-zh-CN/releases/download/v0.4.0/rbu-zh-CN-0.4.0-x86_64-setup.exe"
                 }
             ],
         })
@@ -138,7 +171,7 @@ mod tests {
     }
 
     const RELEASE_URL: &str =
-        "https://github.com/5wi5wi/RBU-Rust-Bulk-Uninstaller/releases/tag/v0.3.0";
+        "https://github.com/yuanzhi9527/RBU-Rust-Bulk-Uninstaller-zh-CN/releases/tag/v0.3.0";
 
     #[test]
     fn parses_versions_with_and_without_prefix() {
@@ -227,9 +260,9 @@ mod tests {
         let current = version("0.2.1");
         for url in [
             "https://example.com/releases/tag/v0.3.0",
-            "https://github.com/5wi5wi/RBU-Rust-Bulk-Uninstaller/releases-evil/tag/v0.3.0",
-            "https://github.com/5wi5wi/RBU-Rust-Bulk-Uninstaller/releases/tag/v0.3.0\n",
-            "https://github.com/5wi5wi/RBU-Rust-Bulk-Uninstaller/releases/tag/v0.3.0 extra",
+            "https://github.com/yuanzhi9527/RBU-Rust-Bulk-Uninstaller-zh-CN/releases-evil/tag/v0.3.0",
+            "https://github.com/yuanzhi9527/RBU-Rust-Bulk-Uninstaller-zh-CN/releases/tag/v0.3.0\n",
+            "https://github.com/yuanzhi9527/RBU-Rust-Bulk-Uninstaller-zh-CN/releases/tag/v0.3.0 extra",
         ] {
             let json = release_json("v0.3.0", url, false, false);
             assert!(
@@ -252,7 +285,42 @@ mod tests {
     fn accepts_only_the_public_releases_url() {
         assert!(valid_release_url(RELEASE_URL));
         assert!(!valid_release_url(
-            "https://github.com/5wi5wi/RBU-Rust-Bulk-Uninstaller"
+            "https://github.com/yuanzhi9527/RBU-Rust-Bulk-Uninstaller-zh-CN"
         ));
+    }
+
+    #[test]
+    fn parses_and_compares_zh_builds() {
+        assert_eq!(version("v0.7.0-zh.7").to_string(), "0.7.0-zh.7");
+        assert_eq!(version("v0.7.0-zh.7").base(), "0.7.0");
+        assert!(version("0.7.0-zh.7") > version("0.7.0-zh.6"));
+        assert!(version("0.7.0-zh.1") > version("0.7.0"));
+        assert!(version("0.8.0") > version("0.7.0-zh.99"));
+        assert_eq!(version("0.7.0-zh.7"), version("v0.7.0-zh.7"));
+        for raw in ["0.7.0-zh.", "0.7.0-zh.x", "0.7.0-zh.1.2", "0.7.0-beta.1"] {
+            assert!(Version::parse(raw).is_none(), "accepted {raw:?}");
+        }
+    }
+
+    #[test]
+    fn current_version_carries_the_injected_zh_build() {
+        assert_eq!(
+            Version::current("0.7.0", Some("7")).expect("current"),
+            version("0.7.0-zh.7")
+        );
+        assert_eq!(
+            Version::current("0.7.0", None).expect("current"),
+            version("0.7.0")
+        );
+        assert!(Version::current("0.7.0", Some("x")).is_none());
+    }
+
+    #[test]
+    fn zh_release_only_counts_when_newer() {
+        let url = "https://github.com/yuanzhi9527/RBU-Rust-Bulk-Uninstaller-zh-CN/releases/tag/v0.7.0-zh.7";
+        let json = release_json("v0.7.0-zh.7", url, false, false);
+        assert!(parse_latest_release(&json, version("0.7.0-zh.6")).is_some());
+        assert!(parse_latest_release(&json, version("0.7.0-zh.7")).is_none());
+        assert!(parse_latest_release(&json, version("0.7.0-zh.8")).is_none());
     }
 }
