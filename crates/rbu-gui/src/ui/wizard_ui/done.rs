@@ -3,6 +3,9 @@
 use super::*;
 
 fn stat(ui: &mut Ui, label: &str, value: usize, tone: Tone) {
+    // Shrink with the column instead of forcing a 120px floor that widens
+    // the whole wizard past a narrow window.
+    let min_width = (ui.available_width() - 20.0).clamp(0.0, 120.0);
     let tokens = *theme::tokens(ui);
     egui::Frame::new()
         .fill(tokens.sunken)
@@ -10,7 +13,7 @@ fn stat(ui: &mut Ui, label: &str, value: usize, tone: Tone) {
         .corner_radius(6)
         .inner_margin(Margin::same(10))
         .show(ui, |ui| {
-            ui.set_min_width(120.0);
+            ui.set_min_width(min_width);
             ui.label(
                 RichText::new(value.to_string())
                     .font(egui::FontId::new(18.0, theme::semibold_family()))
@@ -178,6 +181,7 @@ pub(super) fn show(
                     egui::Grid::new("cleanup-results")
                         .num_columns(3)
                         .spacing([12.0, 4.0])
+                        .max_col_width((ui.available_width() * 0.55).max(80.0))
                         .show(ui, |ui| {
                             for result in &report.results {
                                 badge(
@@ -191,7 +195,10 @@ pub(super) fn show(
                                         .size(11.0)
                                         .color(tokens.text_muted),
                                 );
-                                ui.label(&result.display);
+                                ui.add(
+                                    egui::Label::new(&result.display).truncate(),
+                                )
+                                .on_hover_text(&result.display);
                                 ui.end_row();
                             }
                         });
@@ -266,6 +273,9 @@ pub(super) fn show(
         }
     }
     ui.add_space(10.0);
+    // Footer anchored to the visible width, not the content's desired
+    // width, so 关闭 stays on screen at any window size.
+    ui.set_max_width(ui.available_width());
     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
         if primary_button(ui, "关闭").clicked() {
             wizard.close();

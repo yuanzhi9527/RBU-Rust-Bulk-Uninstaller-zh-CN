@@ -167,6 +167,12 @@ impl RbuApp {
                         self.settings_dirty = true;
                     }
                 }
+                RowAction::SetColumnWidths(widths) => {
+                    if self.column_widths != widths {
+                        self.column_widths = widths;
+                        self.settings_dirty = true;
+                    }
+                }
                 RowAction::SetGroupBy(group_by) => {
                     if self.group_by != group_by {
                         self.group_by = group_by;

@@ -678,6 +678,7 @@ mod tests {
             group_by: GroupBy::default(),
             collapsed_groups: BTreeSet::new(),
             column_visibility: ColumnVisibility::default(),
+            column_widths: Default::default(),
             hover_sync: HoverSync::default(),
             flat_rows: crate::state::grouping::FlatRowsCache::default(),
             enrichment_active: false,

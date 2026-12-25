@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::mpsc::Sender;
 
 use egui::{
@@ -68,6 +68,8 @@ pub enum RowAction {
     ExportSelected,
     /// Column chooser checkbox/reset: persist the new optional-column set.
     SetColumnVisibility(ColumnVisibility),
+    /// Column divider drag ended / reset: persist the full width map.
+    SetColumnWidths(BTreeMap<String, f32>),
     /// Change the collapsible grouping mode.
     SetGroupBy(GroupBy),
     /// Click on a group header chevron/row: toggle that group's collapsed state.
@@ -79,6 +81,8 @@ pub struct TableOptions<'a> {
     pub group_by: GroupBy,
     pub collapsed_groups: &'a BTreeSet<String>,
     pub column_visibility: ColumnVisibility,
+    /// Persisted user-dragged column widths by column id.
+    pub column_widths: &'a BTreeMap<String, f32>,
     pub inspector_open: bool,
     pub hover_sync: &'a mut HoverSync,
     pub classic_row_tint: bool,
@@ -188,6 +192,7 @@ pub fn show(
         group_by,
         collapsed_groups,
         column_visibility,
+        column_widths: persisted_widths,
         inspector_open,
         hover_sync,
         classic_row_tint,
@@ -206,12 +211,15 @@ pub fn show(
     card.show(ui, |ui| {
         // Flush rows: vertical item spacing would open dead hover gaps.
         ui.spacing_mut().item_spacing = Vec2::new(COLUMN_GAP, 0.0);
-        // Non-floating scrollbar with an outer margin: the bar stays clear
-        // of the card edge (and of the inspector divider next to it), so
-        // grabbing it cannot be mistaken for a panel resize.
-        ui.spacing_mut().scroll.floating = false;
-        ui.spacing_mut().scroll.bar_width = 12.0;
-        ui.spacing_mut().scroll.bar_outer_margin = 6.0;
+        // Floating thin scrollbar hugging the card's right edge, like the
+        // sidebar's. The inspector divider sits in the gutter outside the
+        // card (central margin + inspector left margin), so the bar and the
+        // panel resize handle no longer share a hit zone.
+        ui.spacing_mut().scroll.floating = true;
+        ui.spacing_mut().scroll.bar_width = 10.0;
+        ui.spacing_mut().scroll.floating_width = 4.0;
+        ui.spacing_mut().scroll.floating_allocated_width = 6.0;
+        ui.spacing_mut().scroll.bar_outer_margin = 2.0;
         // Rows are click targets, not text: dragging must never select cell text.
         ui.style_mut().interaction.selectable_labels = false;
         ui.visuals_mut().widgets.noninteractive.bg_stroke = egui::Stroke::NONE;
@@ -243,7 +251,7 @@ pub fn show(
             let mut specs = vec![
                 ColumnSpec::fixed("select", CHECKBOX_WIDTH),
                 ColumnSpec::fixed("icon", ICON_WIDTH),
-                ColumnSpec::flexible("name", NAME_MIN),
+                ColumnSpec::flexible_resizable("name", NAME_MIN, NAME_MAX),
             ];
             if columns.publisher {
                 specs.push(ColumnSpec::resizable(
@@ -312,7 +320,14 @@ pub fn show(
         let (specs, resolved) = loop {
             let specs = specs_for(columns);
             let resolved =
-                column_resize::layout(ui, "applications", &specs, layout_width, COLUMN_GAP);
+                column_resize::layout(
+                    ui,
+                    "applications",
+                    &specs,
+                    layout_width,
+                    COLUMN_GAP,
+                    persisted_widths,
+                );
             let total: f32 =
                 resolved.iter().sum::<f32>() + COLUMN_GAP * resolved.len().saturating_sub(1) as f32;
             if total <= layout_width + 0.5 || !drop_lowest_priority(&mut columns) {
@@ -506,14 +521,17 @@ pub fn show(
                 tokens.border,
             );
         }
-        column_resize::dividers(
+        if let Some(widths) = column_resize::dividers(
             ui,
             "applications",
             table_rect,
             &specs,
             &resolved,
             COLUMN_GAP,
-        );
+            persisted_widths,
+        ) {
+            actions.push(RowAction::SetColumnWidths(widths));
+        }
         if hover_sync.table != previous_table_hover {
             ui.ctx().request_repaint();
         }
@@ -525,12 +543,14 @@ mod tests {
     use super::*;
 
     static NO_GROUPS: BTreeSet<String> = BTreeSet::new();
+    static EMPTY_WIDTHS: BTreeMap<String, f32> = BTreeMap::new();
 
     fn default_options(hover: &mut HoverSync) -> TableOptions<'_> {
         TableOptions {
             group_by: GroupBy::None,
             collapsed_groups: &NO_GROUPS,
             column_visibility: ColumnVisibility::default(),
+column_widths: &EMPTY_WIDTHS,
             inspector_open: false,
             hover_sync: hover,
             classic_row_tint: false,
@@ -2702,6 +2722,7 @@ mod tests {
                                 group_by: GroupBy::Source,
                                 collapsed_groups: collapsed,
                                 column_visibility: ColumnVisibility::default(),
+column_widths: &EMPTY_WIDTHS,
                                 inspector_open: false,
                                 hover_sync: hover,
                                 classic_row_tint: false,
@@ -2847,6 +2868,7 @@ mod tests {
                                     group_by: GroupBy::Publisher,
                                     collapsed_groups: &collapsed,
                                     column_visibility: ColumnVisibility::default(),
+column_widths: &EMPTY_WIDTHS,
                                     inspector_open: false,
                                     hover_sync: &mut hover,
                                     classic_row_tint: false,
@@ -2924,6 +2946,7 @@ mod tests {
                             group_by: GroupBy::Publisher,
                             collapsed_groups: &collapsed,
                             column_visibility: ColumnVisibility::default(),
+column_widths: &EMPTY_WIDTHS,
                             inspector_open: false,
                             hover_sync: &mut hover,
                             classic_row_tint: false,
@@ -3105,6 +3128,7 @@ mod tests {
                         group_by: GroupBy::None,
                         collapsed_groups: &NO_GROUPS,
                         column_visibility: visibility,
+column_widths: &EMPTY_WIDTHS,
                         inspector_open: false,
                         hover_sync: &mut hover,
                         classic_row_tint: false,
@@ -3181,6 +3205,7 @@ mod tests {
                                     group_by: GroupBy::None,
                                     collapsed_groups: &NO_GROUPS,
                                     column_visibility: ColumnVisibility::default(),
+column_widths: &EMPTY_WIDTHS,
                                     inspector_open: false,
                                     hover_sync: &mut hover,
                                     classic_row_tint: false,

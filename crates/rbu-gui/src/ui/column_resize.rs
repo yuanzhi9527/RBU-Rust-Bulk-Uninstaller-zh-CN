@@ -5,7 +5,7 @@
 //! only the dragged column and borrows or returns slack from that flexible
 //! column, so unrelated metadata columns never move or shrink.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use egui::{pos2, CursorIcon, Rect, Sense, Ui};
 
@@ -56,11 +56,28 @@ impl ColumnSpec {
             flexible: true,
         }
     }
+
+    /// Flexible column the user can also drag (Excel-style): without an
+    /// override it absorbs all slack; once dragged it keeps the chosen
+    /// width until double-clicked back to automatic.
+    pub(crate) fn flexible_resizable(id: &'static str, min: f32, max: f32) -> Self {
+        Self {
+            id,
+            min,
+            default: min,
+            max: max.max(min),
+            resizable: true,
+            flexible: true,
+        }
+    }
 }
 
 #[derive(Clone, Debug, Default)]
 struct ResizeState {
     widths: BTreeMap<&'static str, f32>,
+    /// Columns reset by double-click this session: their persisted width
+    /// must not come back until the app saves the cleared map.
+    removed: BTreeSet<&'static str>,
     drag: Option<DragState>,
 }
 
@@ -90,18 +107,30 @@ pub(crate) fn layout(
     specs: &[ColumnSpec],
     available: f32,
     gap: f32,
+    persisted: &BTreeMap<String, f32>,
 ) -> Vec<f32> {
     let state = read_state(ui, key);
+    let override_for = |spec: &ColumnSpec| -> Option<f32> {
+        if state.removed.contains(spec.id) {
+            return None;
+        }
+        state
+            .widths
+            .get(spec.id)
+            .copied()
+            .or_else(|| persisted.get(spec.id).copied())
+    };
     let mut widths: Vec<f32> = specs
         .iter()
         .map(|spec| {
             if spec.flexible {
-                spec.min
+                // A dragged flexible column keeps its chosen width; the
+                // caller auto-hides optional columns if the total overflows.
+                override_for(spec)
+                    .map(|width| width.clamp(spec.min, spec.max.max(spec.min)))
+                    .unwrap_or(spec.min)
             } else {
-                state
-                    .widths
-                    .get(spec.id)
-                    .copied()
+                override_for(spec)
                     .unwrap_or(spec.default)
                     .clamp(spec.min, spec.max.max(spec.min))
             }
@@ -111,19 +140,39 @@ pub(crate) fn layout(
     let Some(flex_index) = specs.iter().position(|spec| spec.flexible) else {
         return widths;
     };
-    let fixed_sum: f32 = widths
-        .iter()
-        .enumerate()
-        .filter(|(index, _)| *index != flex_index)
-        .map(|(_, width)| *width)
-        .sum();
-    widths[flex_index] = (available - gaps - fixed_sum).max(specs[flex_index].min);
+    if override_for(&specs[flex_index]).is_none() {
+        let fixed_sum: f32 = widths
+            .iter()
+            .enumerate()
+            .filter(|(index, _)| *index != flex_index)
+            .map(|(_, width)| *width)
+            .sum();
+        widths[flex_index] = (available - gaps - fixed_sum).max(specs[flex_index].min);
+    }
     widths
+}
+
+/// Merge persisted widths with this session's drags/resets into the map the
+/// app should save.
+fn merged_widths(
+    state: &ResizeState,
+    persisted: &BTreeMap<String, f32>,
+) -> BTreeMap<String, f32> {
+    let mut merged = persisted.clone();
+    for id in &state.removed {
+        merged.remove(*id);
+    }
+    for (id, width) in &state.widths {
+        merged.insert((*id).to_string(), *width);
+    }
+    merged
 }
 
 /// Register the 8px grab zones on every resizable column boundary, update the
 /// dragged width, and paint the hover/drag guide. Call after the table body has
 /// been laid out so the guide sits on top of the rows.
+/// Returns the full width map to persist when a drag ends or a divider is
+/// double-clicked back to automatic; `None` while nothing changed.
 pub(crate) fn dividers(
     ui: &mut Ui,
     key: &'static str,
@@ -131,7 +180,8 @@ pub(crate) fn dividers(
     specs: &[ColumnSpec],
     widths: &[f32],
     gap: f32,
-) {
+    persisted: &BTreeMap<String, f32>,
+) -> Option<BTreeMap<String, f32>> {
     let tokens = *theme::tokens(ui);
     let id = state_id(key);
     let mut state = read_state(ui, key);
@@ -149,6 +199,14 @@ pub(crate) fn dividers(
     let mut prefix = 0.0;
     let mut hover_guide = None;
     let mut active_guide = None;
+    let mut changed = false;
+    // A manually sized flexible column no longer absorbs slack, so other
+    // columns may grow to their own max and let auto-hide make room.
+    let flex_is_manual = flex_index.is_some_and(|index| {
+        let spec = &specs[index];
+        !state.removed.contains(spec.id)
+            && (state.widths.contains_key(spec.id) || persisted.contains_key(spec.id))
+    });
 
     for (index, spec) in specs.iter().enumerate() {
         prefix += widths.get(index).copied().unwrap_or(0.0);
@@ -170,7 +228,9 @@ pub(crate) fn dividers(
 
         if response.double_clicked() {
             state.widths.remove(spec.id);
+            state.removed.insert(spec.id);
             state.drag = None;
+            changed = true;
             ui.ctx().request_repaint();
         }
 
@@ -184,7 +244,11 @@ pub(crate) fn dividers(
                 .copied()
                 .unwrap_or(spec.default)
                 .clamp(spec.min, spec.max.max(spec.min));
-            let ceiling = spec.max.min(current + flex_slack);
+            let ceiling = if spec.flexible || flex_is_manual {
+                spec.max
+            } else {
+                spec.max.min(current + flex_slack)
+            };
             state.drag = Some(DragState {
                 id: spec.id,
                 start_width: current,
@@ -204,6 +268,7 @@ pub(crate) fn dividers(
                 let width = (drag.start_width + pointer_x - drag.start_pointer_x)
                     .clamp(spec.min, drag.ceiling);
                 state.widths.insert(spec.id, width);
+                state.removed.remove(spec.id);
                 // Keep the guide on the real column boundary after the width is
                 // clamped, even while the pointer keeps moving past a limit.
                 let boundary_x = x + (width - previous_width);
@@ -216,6 +281,7 @@ pub(crate) fn dividers(
 
         if response.drag_stopped() && is_active {
             state.drag = None;
+            changed = true;
         }
         if response.hovered() && state.drag.is_none() {
             ui.ctx().set_cursor_icon(CursorIcon::ResizeHorizontal);
@@ -240,5 +306,33 @@ pub(crate) fn dividers(
         );
     }
 
+    let result = changed.then(|| merged_widths(&state, persisted));
     ui.data_mut(|data| data.insert_temp(id, state));
+    result
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn merged_widths_apply_drags_and_resets_over_persisted() {
+        let persisted = BTreeMap::from([
+            ("name".to_string(), 320.0),
+            ("publisher".to_string(), 180.0),
+        ]);
+        let mut state = ResizeState::default();
+        state.widths.insert("publisher", 240.0);
+        state.removed.insert("name");
+        let merged = merged_widths(&state, &persisted);
+        assert_eq!(merged.get("publisher"), Some(&240.0));
+        assert!(!merged.contains_key("name"));
+    }
+
+    #[test]
+    fn flexible_resizable_spec_keeps_bounds() {
+        let spec = ColumnSpec::flexible_resizable("name", 160.0, 720.0);
+        assert!(spec.flexible && spec.resizable);
+        assert_eq!((spec.min, spec.max), (160.0, 720.0));
+    }
 }

@@ -288,6 +288,11 @@ pub struct PersistedState {
     /// Per-column visibility toggles for the Applications table.
     #[serde(default)]
     pub column_visibility: ColumnVisibility,
+    /// User-dragged Applications table column widths by column id
+    /// (name/publisher/version/size/install_date/source/certificate/quiet/boot).
+    /// Absent ids use the automatic weighted widths.
+    #[serde(default)]
+    pub column_widths: BTreeMap<String, f32>,
     #[serde(default)]
     pub window: Option<WindowPlacement>,
     /// Parallel non-MSI uninstaller workers; MSI installers stay serialized.
@@ -339,6 +344,23 @@ impl PersistedState {
         self.parallel_non_msi = self
             .parallel_non_msi
             .clamp(PARALLEL_NON_MSI_MIN, PARALLEL_NON_MSI_MAX);
+        const COLUMN_IDS: [&str; 9] = [
+            "name",
+            "publisher",
+            "version",
+            "size",
+            "install_date",
+            "source",
+            "certificate",
+            "quiet",
+            "boot",
+        ];
+        self.column_widths.retain(|id, width| {
+            COLUMN_IDS.contains(&id.as_str()) && width.is_finite() && *width > 0.0
+        });
+        for width in self.column_widths.values_mut() {
+            *width = width.clamp(40.0, 900.0);
+        }
     }
 }
 
@@ -379,6 +401,7 @@ impl Default for PersistedState {
             group_by: GroupBy::default(),
             collapsed_groups: BTreeSet::new(),
             column_visibility: ColumnVisibility::default(),
+            column_widths: BTreeMap::new(),
             window: None,
             parallel_non_msi: PARALLEL_NON_MSI_MIN,
             pre_uninstall_command: String::new(),
@@ -1012,6 +1035,25 @@ mod tests {
         assert_eq!(loaded.state, PersistedState::default());
         assert!(loaded.state.show_treemap);
         assert!(loaded.warning.is_none());
+    }
+
+    #[test]
+    fn column_widths_round_trip_and_sanitize() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("gui-state.json");
+        let mut state = PersistedState::default();
+        state.column_widths = BTreeMap::from([
+            ("name".to_string(), 420.0),
+            ("publisher".to_string(), 5000.0),
+            ("bogus".to_string(), 100.0),
+            ("size".to_string(), f32::NAN),
+        ]);
+        save_state(&path, &state).unwrap();
+        let loaded = load_state(&path);
+        assert_eq!(loaded.state.column_widths.get("name"), Some(&420.0));
+        assert_eq!(loaded.state.column_widths.get("publisher"), Some(&900.0));
+        assert!(!loaded.state.column_widths.contains_key("bogus"));
+        assert!(!loaded.state.column_widths.contains_key("size"));
     }
 
     #[test]

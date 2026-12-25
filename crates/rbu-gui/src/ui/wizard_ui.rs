@@ -86,7 +86,9 @@ pub fn show(
     {
         wizard.close();
     }
-    ui.set_max_width(980.0);
+    // Never wider than the panel: a fixed 980px column in a narrower
+    // window pushed the footer buttons off the right edge.
+    ui.set_max_width(ui.available_width().min(980.0));
     ui.horizontal(|ui| {
         ui.label(theme::semibold("批量卸载", 16.0));
         ui.add_space(8.0);
@@ -769,6 +771,50 @@ mod tests {
             joined.contains("RBU will not reboot automatically"),
             "the notice must not imply an automatic reboot: {labels:?}"
         );
+    }
+
+    /// Regression: at narrow window widths the Done footer's 关闭 button
+    /// was pushed past the right edge by wide stat cards / result names.
+    #[test]
+    fn done_close_button_stays_inside_narrow_window() {
+        use crate::state::settings::ThemeSetting;
+        use crate::state::wizard::WizardState;
+        use crate::test_support::{paint, texts};
+        use rbu_core::{CleanupReport, CleanupResult, CleanupStatus, JunkKind};
+        use std::collections::BTreeSet;
+
+        for width in [640.0, 800.0, 980.0] {
+            let mut wizard = WizardState::default();
+            wizard.cleanup = Some(CleanupReport {
+                results: vec![CleanupResult {
+                    candidate_id: "junk:1".into(),
+                    kind: JunkKind::AppDataDirectory,
+                    display: "A very long leftover display name that must not widen the wizard".into(),
+                    status: CleanupStatus::Recycled,
+                    message: "recycled".into(),
+                }],
+                ..CleanupReport::default()
+            });
+            let dead = BTreeSet::new();
+            let (commands, _rx) = std::sync::mpsc::channel();
+            let shapes = paint(width, 700.0, ThemeSetting::Light, |ui| {
+                egui::Frame::new()
+                    .inner_margin(egui::Margin::symmetric(12, 10))
+                    .show(ui, |ui| {
+                        let _ = super::done::show(ui, &mut wizard, &commands, false, &dead);
+                    });
+            });
+            let close = texts(&shapes)
+                .into_iter()
+                .find(|(label, _)| label == "关闭")
+                .map(|(_, rect)| rect)
+                .expect("close button label");
+            assert!(
+                close.right() <= width - 12.0 + 0.5,
+                "width {width}: close button right edge {} escapes the window",
+                close.right()
+            );
+        }
     }
 
     #[test]

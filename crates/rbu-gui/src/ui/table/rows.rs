@@ -1028,6 +1028,7 @@ mod tests {
                                 group_by: GroupBy::None,
                                 collapsed_groups: &BTreeSet::new(),
                                 column_visibility: ColumnVisibility::default(),
+column_widths: &std::collections::BTreeMap::new(),
                                 inspector_open: false,
                                 hover_sync: &mut hover,
                                 classic_row_tint: false,

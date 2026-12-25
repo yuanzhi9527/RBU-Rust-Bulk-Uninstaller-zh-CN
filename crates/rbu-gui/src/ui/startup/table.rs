@@ -244,7 +244,14 @@ pub(super) fn table(
         };
         let (specs, resolved) = loop {
             let specs = specs_for(columns);
-            let resolved = column_resize::layout(ui, "startup", &specs, layout_width, COLUMN_GAP);
+            let resolved = column_resize::layout(
+                ui,
+                "startup",
+                &specs,
+                layout_width,
+                COLUMN_GAP,
+                &std::collections::BTreeMap::new(),
+            );
             let total: f32 =
                 resolved.iter().sum::<f32>() + COLUMN_GAP * resolved.len().saturating_sub(1) as f32;
             if total <= layout_width + 0.5 || !drop_lowest_priority(&mut columns) {
@@ -584,7 +591,15 @@ pub(super) fn table(
                 tokens.border,
             );
         }
-        column_resize::dividers(ui, "startup", table_rect, &specs, &resolved, COLUMN_GAP);
+        let _ = column_resize::dividers(
+            ui,
+            "startup",
+            table_rect,
+            &specs,
+            &resolved,
+            COLUMN_GAP,
+            &std::collections::BTreeMap::new(),
+        );
     });
 
     outcome
