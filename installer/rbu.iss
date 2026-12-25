@@ -71,7 +71,9 @@ Name: "{autoprograms}\RBU - Rust 批量卸载工具"; Filename: "{app}\rbu-gui.e
 Name: "{autodesktop}\RBU - Rust 批量卸载工具"; Filename: "{app}\rbu-gui.exe"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\rbu-gui.exe"; Description: "启动 RBU"; Flags: nowait postinstall skipifsilent
+; shellexec: rbu-gui.exe 若被用户设了「以管理员身份运行」兼容标志，
+; CreateProcess 启动会报 740，走 ShellExecute 才能触发 UAC 正常启动。
+Filename: "{app}\rbu-gui.exe"; Description: "启动 RBU"; Flags: nowait postinstall skipifsilent shellexec
 
 [UninstallDelete]
 Type: dirifempty; Name: "{app}"
